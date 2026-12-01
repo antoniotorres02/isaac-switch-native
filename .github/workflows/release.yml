@@ -62,6 +62,10 @@ jobs:
         with:
           files: dist/*
           body: |
+            **New here? Follow [INSTALL.md](https://github.com/antoniotorres02/isaac-switch-native/blob/main/INSTALL.md)
+            ([INSTALAR.md](https://github.com/antoniotorres02/isaac-switch-native/blob/main/INSTALAR.md) en español)
+            or watch the [video tutorials](https://github.com/antoniotorres02/isaac-switch-native/releases/tag/tutorial).**
+
             **You need the game's executable WITHOUT Steam's DRM. This program does not remove it,
             nor explain how.** See GUIDE.md and host/builder/README.md.
 

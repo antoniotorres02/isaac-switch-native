@@ -7,7 +7,7 @@ the container and shows its progress; the build itself is build_all.py.
 import sys
 from pathlib import Path
 
-VERSION = "0.2.3"
+VERSION = "0.2.4"
 
 # build_all.py lives next to builder/ in the source tree; PyInstaller bundles it
 # as a top-level module, so this only matters when running from the source.
