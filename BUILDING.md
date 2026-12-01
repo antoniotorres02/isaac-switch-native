@@ -22,7 +22,7 @@ GAME="$HOME/.local/share/Steam/steamapps/common/The Binding of Isaac Rebirth"
 ## 1. Requirements
 
 - **The game**: your own purchased copy of The Binding of Isaac: Rebirth with
-  Repentance+, at a version listed as supported in [versions/](versions/README.md)
+  Repentance+, at a version listed as supported in [versions/](host/versions/README.md)
   (today **v1.9.7.20**), and its executable in the form described in step 2.
   Every address used here is tied to that exact binary.
 - Python 3.12+ (pypcode 4.0.1 requires it), Git, GCC, GNU patch, Docker.

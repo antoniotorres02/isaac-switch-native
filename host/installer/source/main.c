@@ -182,6 +182,12 @@ static Result ns_push_record(u64 tid, const StorageRecord *r) {
                              .buffers = { { r, sizeof *r } });
 }
 
+/* HOME keeps the icon and name it read the first time: without this, reinstalling over an
+   older build keeps showing the old icon. IApplicationManagerInterface 404. */
+static Result ns_forget_control(u64 tid) {
+    return serviceDispatchIn(&g_am, 404, tid);
+}
+
 static int ns_has_record(u64 tid) {
     NsApplicationRecord rec[32];
     s32 n = 0;
@@ -272,6 +278,7 @@ static int install(inst_manifest *m) {
     rc = ns_push_record(m->title_id, &sr);
     logf_("application record: 0x%x", rc);
     if (R_FAILED(rc)) { snprintf(err, sizeof err, "ns record 0x%x", rc); goto out; }
+    logf_("control cache dropped: 0x%x", ns_forget_control(m->title_id));   /* not fatal */
     ok = 1;
 out:
     if (!ok) {

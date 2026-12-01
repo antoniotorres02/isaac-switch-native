@@ -1,7 +1,7 @@
 # Native host for the the-browsing-of-isaac lift (PC and Nintendo Switch)
 
 This directory runs **The Binding of Isaac: Repentance+ for PC** (the version
-listed in [versions/](versions/README.md), today v1.9.7.20; the measurements below
+listed in [versions/](host/versions/README.md), today v1.9.7.20; the measurements below
 were taken on v1.9.7.17) natively on x86-64 Linux and on the Nintendo Switch (libnx NRO). It reuses the
 C code that [the-browsing-of-isaac](https://github.com/xreamm1/the-browsing-of-isaac)
 lifts from the Windows executable (Ghidra P-code → C) and replaces that

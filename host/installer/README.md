@@ -78,3 +78,14 @@ kernel InvalidHandle): from 3.0.0 on, `IApplicationManagerInterface` has to be
 requested with `nsGetApplicationManagerInterface`; fixed in `main.c`. A second
 install over a failed one replaces it. Mods from `sdmc:/switch/isaac-recomp/mods/`
 are still untested on the console.
+
+Later the same day: the installer's text became English only (the libnx console font
+has no accents; the game's launch screen is English too), and the build gives the
+title and the installer an icon (`../icons/`, optional: without the files the build
+keeps the generic ones). On the console, a fresh install showed the new icon on the
+HOME menu and the installer's in hbmenu. Installing over an older build replaced the
+icon in the title's own menu (+ on the HOME menu) right away, but the HOME menu's
+tile kept the old picture; the installer now also asks ns to drop its cached control
+data (`IApplicationManagerInterface` 404), which did not change the tile either.
+Restarting the console was not tried. The game installed by those builds was not
+started again (same program NCA inputs as the run above).

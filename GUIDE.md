@@ -135,4 +135,4 @@ Everyone has to build their own.
 
 **If Steam has updated the game**, the build says so in its first seconds and names
 the version it supports. Each version needs its addresses moved over once
-([versions/README.md](versions/README.md)); after that, a new builder supports it.
+([versions/README.md](host/versions/README.md)); after that, a new builder supports it.

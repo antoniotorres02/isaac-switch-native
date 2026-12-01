@@ -28,6 +28,30 @@ emulator and not a remake. On a Switch running homebrew:
 method for removing the game's copy protection.** You need your own
 purchased copy of the game, and you build everything yourself from it.
 
+## Install it (step by step, no technical knowledge needed)
+
+**Read [INSTALL.md](INSTALL.md)** (en español: **[INSTALAR.md](INSTALAR.md)**). In
+short: download one program, click through its six pages, copy the result to the SD
+card, and run the installer on the Switch. Or watch it (captions, no voice):
+
+| Windows (9 min) | Linux (7 min) |
+| --- | --- |
+| [![Install tutorial, Windows](docs/tutorial/thumb-windows-en.jpg)](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-windows-en.mp4) | [![Install tutorial, Linux](docs/tutorial/thumb-linux-en.jpg)](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-linux-en.mp4) |
+| [English](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-windows-en.mp4) · [Español](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-windows-es.mp4) | [English](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-linux-en.mp4) · [Español](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-linux-es.mp4) |
+
+All four videos are also on the [tutorial page](https://github.com/antoniotorres02/isaac-switch-native/releases/tag/tutorial).
+
+Where things go on the SD card once it is installed:
+
+| What | Where |
+| --- | --- |
+| Saves | `sdmc:/switch/isaac-recomp/saves/` |
+| Mods (Steam Workshop folders, as they are) | `sdmc:/switch/isaac-recomp/mods/<mod folder>/` |
+| Options | `sdmc:/switch/isaac-recomp/settings.ini` |
+
+EID and Mod Config Menu work in their normal Workshop versions: the port fixes what
+used to break them ([details](INSTALL.md#mods)).
+
 ## Build it
 
 **[Isaac Switch Builder](host/builder/README.md)** is a program for Windows and
@@ -36,11 +60,6 @@ each step: it finds the game, suggests the files it needs, installs or opens Doc
 Desktop if needed, shows the progress, and copies the result to the SD card.
 Download it from the [latest release](https://github.com/antoniotorres02/isaac-switch-native/releases/latest).
 Tested end to end on Windows 11 and on Ubuntu.
-
-<!-- VIDEO TUTORIALS: replace with the YouTube links once uploaded
-[![Install tutorial (Windows)](https://img.youtube.com/vi/WINDOWS_ID/maxresdefault.jpg)](https://youtu.be/WINDOWS_ID)
-Video tutorials, step by step and without voice: Windows (English, Spanish) and Linux (English, Spanish).
--->
 
 What it leaves on the SD card is an installer: on the console, open it from the homebrew
 menu and press A, and the game appears on the HOME menu (Atmosphère with sigpatches
@@ -56,6 +75,7 @@ The same build with one Docker command is in [GUIDE.md](GUIDE.md).
 
 | Document | What it covers |
 | --- | --- |
+| [INSTALL.md](INSTALL.md) · [INSTALAR.md](INSTALAR.md) | Step by step for everyone: what you need, the program, the Switch, mods, saves, problems |
 | [host/builder/README.md](host/builder/README.md) | The builder program: download, the six pages, the command line, how it works |
 | [GUIDE.md](GUIDE.md) | The same build with Docker and one command |
 | [BUILDING.md](BUILDING.md) | Requirements, the upstream pipeline, the PC build and the Switch NRO, by hand |

@@ -11,9 +11,12 @@ GAME="$HOME/.local/share/Steam/steamapps/common/The Binding of Isaac Rebirth"
 
 ## Installing on the Switch
 
+First time? [INSTALL.md](INSTALL.md) ([INSTALAR.md](INSTALAR.md) in Spanish) walks
+through it step by step, with videos.
+
 ### With the Builder (the installer, recommended)
 
-What the [Builder](builder/README.md) (or `build_all.py`, whose default is
+What the [Builder](host/builder/README.md) (or `build_all.py`, whose default is
 `--format nsp`) leaves in its result folder is copied to the **root** of the SD
 card:
 
@@ -270,7 +273,9 @@ Chance, Boss Rush Wave Counter and others) together with their saved data.
    mod in `$GAME/mods/<name>_<workshop id>/`. A mod is a folder with a
    `metadata.xml`; folders without one are ignored by the game.
 2. Copy each mod folder **as is** (keep the folder name) to:
-   - Switch: `sdmc:/switch/isaac-recomp/guest/mods/<folder>/`
+   - Switch, game installed with the installer: `sdmc:/switch/isaac-recomp/mods/<folder>/`
+     (created at the first start)
+   - Switch, homebrew NRO (`--format nro`): `sdmc:/switch/isaac-recomp/guest/mods/<folder>/`
    - PC: `<instance>/mods/<folder>/` (see [Playing on PC](#playing-on-pc))
 3. Mod save data (Mod Config Menu settings, EID options, …) is not in the mod
    folder. As on PC it is in `data/<directory>/`, where `<directory>` is the
@@ -281,7 +286,15 @@ Chance, Boss Rush Wave Counter and others) together with their saved data.
    when `data/<directory>/` does not exist yet, and the game then saves under
    the new name.
 
-On the Switch, play mode always mounts `guest/mods/`.
+On the Switch, play mode always mounts that mods folder.
+
+EID and Mod Config Menu work in their normal Workshop versions. Three fixes in this
+host made them behave as on PC: the mods' `metadata.xml` was not found (doubled `/`
+in the path), so mods loaded in folder order and kept their data under the folder
+name (`native/native_stream_path.c`); the 1x1 pixel reads that `Sprite:GetTexel`
+uses returned the previous frame, which broke EID's checks (patch 0007); and Mod
+Config Menu selects with the button the game numbers as Xbox X, so while it is open
+A and B are mapped to its select and back (`native/native_lua_state.c`).
 
 ### Turning mods on and off
 
