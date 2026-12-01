@@ -114,15 +114,26 @@ static int stream_content(const char *dir, inst_manifest *m, inst_content *c, co
     if (!buf) { fail(err, cap, "out of memory"); goto out; }
     if (fread(buf, 1, HEADER_SIZE, f) != HEADER_SIZE) { fail(err, cap, "%s: too short", path); goto out; }
     if (check_header(buf, m, c, err, cap) != 0) goto out;
+    /* install.txt names each NCA by the first half of its plaintext SHA-256: a copy to
+       the SD card that came out damaged is caught here, before anything is kept. */
+    inst_sha256 *plain = inst_sha256_new();
+    inst_sha256_update(plain, buf, HEADER_SIZE);
     inst_xts_encrypt(key, buf, HEADER_SIZE, 0);
-    if (io->create(io->user, c) != 0) { fail(err, cap, "%s: cannot create the content", c->file); goto out; }
+    if (io->create(io->user, c) != 0) {
+        uint8_t unused[32];
+        inst_sha256_final(plain, unused);
+        fail(err, cap, "%s: cannot create the content", c->file);
+        goto out;
+    }
     inst_sha256 *s = inst_sha256_new();
     uint64_t off = 0;
     size_t n = HEADER_SIZE;
     for (;;) {
         inst_sha256_update(s, buf, n);
+        if (off) inst_sha256_update(plain, buf, n);   /* the header went in before encryption */
         if (io->write(io->user, c, off, buf, n) != 0) {
             inst_sha256_final(s, c->hash);
+            inst_sha256_final(plain, c->hash);
             fail(err, cap, "%s: write failed at %llu", c->file, (unsigned long long)off);
             goto out;
         }
@@ -134,13 +145,21 @@ static int stream_content(const char *dir, inst_manifest *m, inst_content *c, co
         n = fread(buf, 1, want, f);
         if (n != want) {
             inst_sha256_final(s, c->hash);
+            inst_sha256_final(plain, c->hash);
             fail(err, cap, "%s: read failed at %llu (the file is shorter than install.txt says)", c->file,
                  (unsigned long long)off);
             goto out;
         }
     }
+    uint8_t plain_hash[32];
+    inst_sha256_final(plain, plain_hash);
     inst_sha256_final(s, c->hash);
     if (fgetc(f) != EOF) { fail(err, cap, "%s: longer than install.txt says", c->file); goto out; }
+    if (memcmp(plain_hash, c->id, 16) != 0) {
+        fail(err, cap, "%s is damaged (its contents do not match install.txt): copy it to the SD card again",
+             c->file);
+        goto out;
+    }
     if (io->commit(io->user, c) != 0) { fail(err, cap, "%s: cannot register the content", c->file); goto out; }
     rc = 0;
 out:
@@ -277,5 +296,112 @@ int inst_install(const char *dir, inst_manifest *m, const uint8_t key[32], const
     rc = 0;
 out:
     free(meta);
+    return rc;
+}
+
+/* ---- standalone NSP ------------------------------------------------------------------- */
+
+#define NSP_FILES 3                       /* program, control, meta */
+#define NSP_NAME_LEN(meta) (32 + ((meta) ? 9 : 4) + 1)   /* "<id>.nca" or "<id>.cnmt.nca", NUL */
+
+typedef struct {
+    FILE *f;
+    uint64_t base, next;                  /* where the current content starts; where the next one will */
+    void (*progress)(void *, const char *, uint64_t, uint64_t);
+    void *user;
+} nsp_out;
+
+static int nsp_create(void *u, const inst_content *c) {
+    nsp_out *o = u;
+    o->base = o->next;
+    o->next += c->size;
+    return 0;
+}
+
+static int nsp_write(void *u, const inst_content *c, uint64_t off, const void *data, size_t len) {
+    nsp_out *o = u;
+    (void)c;
+    if (fseek(o->f, (long)(o->base + off), SEEK_SET) != 0) return -1;
+    return fwrite(data, 1, len, o->f) == len ? 0 : -1;
+}
+
+static int nsp_commit(void *u, const inst_content *c) { (void)u; (void)c; return 0; }
+
+static void nsp_progress(void *u, const char *what, uint64_t done, uint64_t total) {
+    nsp_out *o = u;
+    if (o->progress) o->progress(o->user, what, done, total);
+}
+
+static void hex_id(const uint8_t id[16], char *out) {
+    for (int i = 0; i < 16; ++i) snprintf(out + 2 * i, 3, "%02x", id[i]);
+}
+
+/* PFS0 header: entries for the three files and their names, padded so the data starts on 0x20. */
+static size_t nsp_header(const inst_manifest *m, uint8_t *out, size_t cap) {
+    size_t names = NSP_NAME_LEN(0) * 2 + NSP_NAME_LEN(1);
+    size_t head = 0x10 + 0x18 * NSP_FILES + names, padded = (size_t)align_up(head, 0x20);
+    if (padded > cap) return 0;
+    memset(out, 0, padded);
+    memcpy(out, "PFS0", 4);
+    put32(out + 4, NSP_FILES);
+    put32(out + 8, (uint32_t)(names + padded - head));
+    if (!m) return padded;
+    uint64_t data = 0;
+    uint32_t name_off = 0;
+    char *table = (char *)out + 0x10 + 0x18 * NSP_FILES;
+    for (int i = 0; i < NSP_FILES; ++i) {
+        const inst_content *c = &m->c[i];
+        uint8_t *e = out + 0x10 + 0x18 * i;
+        put64(e, data);
+        put64(e + 8, c->size);
+        put32(e + 0x10, name_off);
+        hex_id(c->id, table + name_off);
+        strcpy(table + name_off + 32, c->type == INST_TYPE_META ? ".cnmt.nca" : ".nca");
+        name_off += (uint32_t)NSP_NAME_LEN(c->type == INST_TYPE_META);
+        data += c->size;
+    }
+    return padded;
+}
+
+int inst_write_nsp(const char *dir, const inst_manifest *m_in, const uint8_t key[32], const char *path,
+                   void (*progress)(void *, const char *, uint64_t, uint64_t), void *user, char *err, size_t cap) {
+    if (m_in->count + 1 != NSP_FILES) { fail(err, cap, "expected a program and a control NCA"); return -1; }
+    inst_manifest m = *m_in;
+    char part[512];
+    snprintf(part, sizeof part, "%s.part", path);
+    FILE *f = fopen(part, "wb");
+    if (!f) { fail(err, cap, "cannot create %s", part); return -1; }
+    uint8_t head[0x200];
+    size_t head_len = nsp_header(NULL, head, sizeof head);
+    nsp_out o = { f, 0, head_len, progress, user };
+    inst_io io = { &o, nsp_create, nsp_write, nsp_commit, nsp_progress };
+    uint8_t *meta = NULL;
+    int rc = -1;
+    uint64_t done = 0;
+    if (fwrite(head, 1, head_len, f) != head_len) { fail(err, cap, "write failed (is the SD card full?)"); goto out; }
+    for (int i = 0; i < m.count; ++i) {
+        if (stream_content(dir, &m, &m.c[i], key, &io, &done, err, cap) != 0) goto out;
+        memcpy(m.c[i].id, m.c[i].hash, 16);   /* named and listed by its hash, as Nintendo's */
+    }
+    if (build_meta(&m, key, &meta, err, cap) != 0) goto out;
+    inst_content *c = &m.c[m.count];
+    if (nsp_create(&o, c) != 0 || nsp_write(&o, c, 0, meta, (size_t)c->size) != 0) {
+        fail(err, cap, "write failed (is the SD card full?)");
+        goto out;
+    }
+    nsp_header(&m, head, sizeof head);
+    if (fseek(f, 0, SEEK_SET) != 0 || fwrite(head, 1, head_len, f) != head_len) {
+        fail(err, cap, "write failed (is the SD card full?)");
+        goto out;
+    }
+    rc = 0;
+out:
+    free(meta);
+    if (fclose(f) != 0 && rc == 0) { fail(err, cap, "write failed (is the SD card full?)"); rc = -1; }
+    if (rc == 0) {
+        remove(path);
+        if (rename(part, path) != 0) { fail(err, cap, "cannot rename %s", part); rc = -1; }
+    }
+    if (rc != 0) remove(part);
     return rc;
 }

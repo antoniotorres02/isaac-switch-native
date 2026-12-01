@@ -70,6 +70,19 @@ y, en **Assets**, descarga:
 
 El instalador está en inglés, como la pantalla de inicio del juego.
 
+### En otra consola: un .nsp independiente (opcional)
+
+Para poner el juego en otra Switch tuya, pulsa **Y** en el instalador en lugar de
+(o después de) **A**. Guarda
+`sdmc:/switch/isaac-recomp/isaac-repentance-ns1-recomp.nsp` (unos 1,1 GB). Copia ese
+fichero a la otra consola e instálalo con el instalador de NSP que uses allí (DBI,
+Awoo Installer, Sphaira...). El instalador avisa de que la firma NCA no es válida, como
+con cualquier homebrew: acéptalo (en Awoo, **Sí, entiendo el riesgo**). Esa consola
+también necesita sigpatches. Es tu copia del juego: no la compartas.
+
+(También vale copiar el instalador y la carpeta `install` a la SD de la otra consola
+y abrir allí el instalador.)
+
 ## 4. Juega
 
 Ábrelo desde el menú HOME y pulsa **Play** en la primera pantalla.
@@ -86,6 +99,10 @@ tu progreso.
 | Opciones | `sdmc:/switch/isaac-recomp/settings.ini` |
 
 Estas carpetas se crean la primera vez que abres el juego.
+
+Si jugaste antes con la versión homebrew antigua (el NRO), tus mods están en
+`sdmc:/switch/isaac-recomp/guest/mods/`. El juego instalado los lee de ahí mientras
+`mods/` esté vacía, pero es mejor moverlos a `mods/`.
 
 ## Mods
 

@@ -65,6 +65,19 @@ Double-click the program. It has six pages; on each one, do what it says and pre
 4. Press **X** to delete the install files (they take 1 GB), then **+** to leave.
 5. The game is now on the HOME menu as **ISAAC REPENTANCE+ NS1 RECOMP**.
 
+### On another console: a standalone .nsp (optional)
+
+To put the game on a second Switch of yours, press **Y** in the installer instead of
+(or after) **A**. It saves
+`sdmc:/switch/isaac-recomp/isaac-repentance-ns1-recomp.nsp` (about 1.1 GB). Copy that
+file to the other console and install it with the NSP installer you use there (DBI,
+Awoo Installer, Sphaira...). The installer warns that the NCA signature is invalid,
+as it does for any homebrew: accept it (in Awoo, **Yes, I understand the risk**). That
+console needs sigpatches too. It is your copy of the game: do not share it.
+
+(Copying the installer and the `install` folder to the other console's SD card and
+running the installer there works too.)
+
 ## 4. Play
 
 Start it from the HOME menu, then press **Play** on the first screen.
@@ -81,6 +94,10 @@ your progress.
 | Options | `sdmc:/switch/isaac-recomp/settings.ini` |
 
 These folders are created the first time you start the game.
+
+If you played the older homebrew version (the NRO) first, your mods are in
+`sdmc:/switch/isaac-recomp/guest/mods/`. The installed game reads them from there
+while `mods/` is empty, but it is better to move them to `mods/`.
 
 ## Mods
 

@@ -89,3 +89,25 @@ tile kept the old picture; the installer now also asks ns to drop its cached con
 data (`IApplicationManagerInterface` 404), which did not change the tile either.
 Restarting the console was not tried. The game installed by those builds was not
 started again (same program NCA inputs as the run above).
+
+**Standalone NSP (2026-12-01, console).** Y writes the same NCAs into a PFS0
+(`<content id>.nca` ×2 and `<content id>.cnmt.nca`, ids = first half of each NCA's
+SHA-256) at `sdmc:/switch/isaac-recomp/isaac-repentance-ns1-recomp.nsp`. On the
+console: the installer wrote it, the installed title was deleted, and Awoo Installer
+1.3.6 installed the title from the NSP alone (it warns about the NCA signature, as for
+any homebrew; accepted). The title started from HOME, the launcher found 22/22 files,
+and the game's Mods menu listed the 17 mods from `sdmc:/switch/isaac-recomp/mods/`
+in their PC load order, with the one turned off greyed out; closed with HOME → Close.
+Installing it on a second console was not tried (the header key is the same on every
+console, which is what makes it portable).
+
+**Damaged copies.** The installer hashes each NCA's plaintext as it streams and
+compares the first half with the id in `install.txt`; a mismatch stops the install
+("copy it to the SD card again"). This came from a real case: an FTP upload resumed
+over Sphaira, whose server ignores REST, left a corrupt `program.nca` on the card.
+
+**Mods after playing the NRO.** Someone who played the NRO first has the mods in
+`guest/mods/`; the installed title read only `mods/`, so none showed. It now reads
+`guest/mods/` while `mods/` has no mod folder (the run log says which). On the user's
+console the mods were moved to `mods/` instead, so the fallback itself is untested
+on hardware.

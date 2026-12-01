@@ -8,9 +8,13 @@
  * install (the title id and version stay the same). Every step goes to
  * sdmc:/switch/isaac-recomp/install-log.txt.
  *
+ * Y saves the same NCAs as a standalone NSP instead (NSP_PATH), for another
+ * console's NSP installer: the header key is the same on every console.
+ *
  * Unsigned NCAs: the console runs them only with sigpatches (Atmosphère).
  */
 #include <dirent.h>
+#include <sys/statvfs.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,6 +26,7 @@
 
 #define PAYLOAD "sdmc:/switch/isaac-recomp/install"
 #define LOG_PATH "sdmc:/switch/isaac-recomp/install-log.txt"
+#define NSP_PATH "sdmc:/switch/isaac-recomp/isaac-repentance-ns1-recomp.nsp"
 #define MAX_OLD 16
 
 Result inst_switch_header_key(u8 out[32]);
@@ -295,6 +300,42 @@ out:
     return ok;
 }
 
+/* ---- standalone NSP ------------------------------------------------------------------ */
+
+static int save_nsp(const inst_manifest *m) {
+    char err[256] = "";
+    u8 key[32];
+    say("\n Deriving this console's header key... ");
+    Result rc = inst_switch_header_key(key);
+    logf_("nsp: header key 0x%x", rc);
+    if (R_FAILED(rc)) { snprintf(err, sizeof err, "spl 0x%x", rc); goto fail; }
+    say("OK\n");
+    struct statvfs st;
+    if (statvfs("sdmc:/", &st) == 0) {
+        u64 free_space = (u64)st.f_bavail * st.f_frsize;
+        logf_("nsp: free space %llu, need %llu", (unsigned long long)free_space, (unsigned long long)m->total);
+        if (free_space < m->total + (16u << 20)) {
+            snprintf(err, sizeof err, "not enough space on the SD card: %llu MB free, %llu MB needed",
+                     (unsigned long long)(free_space >> 20), (unsigned long long)(m->total >> 20) + 16);
+            goto fail;
+        }
+    }
+    say(" Writing the .nsp (the screen updates as it goes)...\n");
+    g_last_tick = 0;
+    if (inst_write_nsp(PAYLOAD, m, key, NSP_PATH, io_progress, NULL, err, sizeof err) != 0) goto fail;
+    logf_("nsp: written to %s", NSP_PATH);
+    say("\n\n \x1b[32mSaved\x1b[0m %s\n"
+        " Copy it to the other console and install it with an NSP installer (DBI, Awoo,\n"
+        " Sphaira...). If it warns about an invalid NCA signature, go on: that console\n"
+        " needs sigpatches, like this one. Do not share the file: it holds the game.\n",
+        NSP_PATH + 5);
+    return 1;
+fail:
+    logf_("nsp FAILED: %s", err);
+    say("\n\n .nsp FAILED: %s\n", err);
+    return 0;
+}
+
 static void delete_payload(const inst_manifest *m) {
     char path[300];
     for (int i = 0; i < m->count; ++i) {
@@ -332,7 +373,8 @@ int main(int argc, char **argv) {
             (unsigned long long)m.title_id, m.display_version, (unsigned long long)(m.total >> 20));
         say(" Needs Atmosphère with sigpatches. Mods go in sdmc:/switch/isaac-recomp/mods/\n"
               " and saves stay in sdmc:/switch/isaac-recomp/saves/.\n\n");
-        say(" \x1b[1mA\x1b[0m install    \x1b[1m+\x1b[0m exit\n");
+        say(" \x1b[1mA\x1b[0m install    \x1b[1mY\x1b[0m save a standalone .nsp (for another console)"
+              "    \x1b[1m+\x1b[0m exit\n");
         state = 0;
     }
     if (state == 2) say("\n \x1b[1m+\x1b[0m exit\n");
@@ -349,12 +391,21 @@ int main(int argc, char **argv) {
             appletEndBlockingHomeButton();
             if (ok) {
                 say("\n \x1b[32mInstalled.\x1b[0m The game is on the HOME menu.\n\n"
-                      " \x1b[1mX\x1b[0m delete the install files (%llu MB)    \x1b[1m+\x1b[0m exit\n",
+                      " \x1b[1mX\x1b[0m delete the install files (%llu MB)    \x1b[1mY\x1b[0m save a .nsp"
+                      "    \x1b[1m+\x1b[0m exit\n",
                     (unsigned long long)(m.total >> 20));
                 state = 1;
             } else {
                 say("\n Details in %s\n \x1b[1mA\x1b[0m try again    \x1b[1m+\x1b[0m exit\n", LOG_PATH);
             }
+        } else if ((state == 0 || state == 1) && (down & HidNpadButton_Y)) {
+            appletBeginBlockingHomeButton(0);
+            appletSetAutoSleepDisabled(true);
+            save_nsp(&m);
+            appletSetAutoSleepDisabled(false);
+            appletEndBlockingHomeButton();
+            say(state == 0 ? "\n \x1b[1mA\x1b[0m install here too    \x1b[1m+\x1b[0m exit\n"
+                           : "\n \x1b[1mX\x1b[0m delete the install files    \x1b[1m+\x1b[0m exit\n");
         } else if (state == 1 && (down & HidNpadButton_X)) {
             delete_payload(&m);
             say(" Install files deleted.  \x1b[1m+\x1b[0m exit\n");

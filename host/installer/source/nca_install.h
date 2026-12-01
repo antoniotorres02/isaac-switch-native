@@ -62,4 +62,13 @@ int inst_read_manifest(const char *dir, inst_manifest *m, char *err, size_t errc
 int inst_install(const char *dir, inst_manifest *m, const uint8_t header_key[32], const inst_io *io,
                  uint8_t *record, size_t record_cap, size_t *record_len, char *err, size_t errcap);
 
+/* The same three NCAs as a standalone NSP (a PFS0 named <content id>.nca and
+ * <content id>.cnmt.nca), for NSP installers (DBI, Awoo, Sphaira...) on any
+ * console with sigpatches: the header key is the same on every console. The
+ * content ids are the first half of each finished NCA's SHA-256, as Nintendo's.
+ * Works on a copy of `m`. Writes `path`.part, then renames it to `path`. */
+int inst_write_nsp(const char *dir, const inst_manifest *m, const uint8_t header_key[32], const char *path,
+                   void (*progress)(void *user, const char *what, uint64_t done, uint64_t total), void *user,
+                   char *err, size_t errcap);
+
 #endif

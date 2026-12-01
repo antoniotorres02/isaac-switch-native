@@ -52,6 +52,9 @@ Where things go on the SD card once it is installed:
 EID and Mod Config Menu work in their normal Workshop versions: the port fixes what
 used to break them ([details](INSTALL.md#mods)).
 
+Two Switches? The installer's **Y** button saves a standalone `.nsp` that DBI, Awoo or
+Sphaira install on your other console ([how](INSTALL.md#on-another-console-a-standalone-nsp-optional)).
+
 ## Build it
 
 **[Isaac Switch Builder](host/builder/README.md)** is a program for Windows and

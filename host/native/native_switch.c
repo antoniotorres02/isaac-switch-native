@@ -41,6 +41,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <dirent.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -70,6 +71,23 @@ void isaac_native_prof_game_thread(void);
 /* Where the game's files are: the SD card for the NRO, the RomFS once
  * installed as a title (installer/payload.py puts them in romfs:/guest). */
 static const char *g_guest = ROOT "/guest";
+
+/* Whether `dir` holds at least one folder (a mod is a folder). */
+static int has_subdir(const char *dir) {
+    DIR *d = opendir(dir);
+    if (!d) return 0;
+    int found = 0;
+    struct dirent *e;
+    while (!found && (e = readdir(d))) {
+        if (e->d_name[0] == '.') continue;
+        char path[512];
+        struct stat st;
+        snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+        found = stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+    }
+    closedir(d);
+    return found;
+}
 static int g_installed;
 const char *isaac_switch_game_files_label(void) {
     return g_installed ? "inside the installed title" : ROOT "/guest";
@@ -1590,13 +1608,18 @@ int main(int argc, char **argv) {
     } else {
         mkdir(ROOT, 0777);
         g_installed = envIsNso();
+        const char *mods_dir = ROOT "/guest/mods";
         if (g_installed) {
             g_guest = "romfs:/guest";
             mkdir(ROOT "/mods", 0777);
-            setenv("ISAAC_NATIVE_MODS_DIR", ROOT "/mods", 1);
+            /* Someone who played the NRO first has the mods in guest/mods/: read them
+               there while mods/ has none, so moving them is not required. */
+            mods_dir = has_subdir(ROOT "/mods") || !has_subdir(ROOT "/guest/mods") ? ROOT "/mods"
+                                                                                  : ROOT "/guest/mods";
+            setenv("ISAAC_NATIVE_MODS_DIR", mods_dir, 1);
         }
-        stage("layout: %s", g_installed ? "installed title (game files in RomFS, mods in " ROOT "/mods)"
-                                        : "NRO (game files in " ROOT "/guest)");
+        stage("layout: %s, mods in %s", g_installed ? "installed title (game files in RomFS)"
+                                                    : "NRO (game files in " ROOT "/guest)", mods_dir);
         setenv("ISAAC_NATIVE_INSTANCE_LIST", "romfs:/instance_index.json", 1);
         static char input[8192], max_frames[16], shots[64], shot_dir[128];
         if (automatic) {

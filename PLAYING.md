@@ -38,6 +38,11 @@ Saves go in `sdmc:/switch/isaac-recomp/saves/` and mods in
 `sdmc:/switch/isaac-recomp/mods/<mod folder>/`. To uninstall: System Settings →
 Data Management. Installing a newer build over it replaces it and keeps the saves.
 
+For another console, press **Y** instead: the installer writes
+`sdmc:/switch/isaac-recomp/isaac-repentance-ns1-recomp.nsp`, which any NSP installer
+(DBI, Awoo, Sphaira) installs on a console with sigpatches. Tested with Awoo Installer
+1.3.6, which warns about the NCA signature as it does for any homebrew.
+
 ### The homebrew NRO (`--format nro`)
 
 You need a Switch running custom firmware (tested with Atmosphère on a
@@ -274,7 +279,8 @@ Chance, Boss Rush Wave Counter and others) together with their saved data.
    `metadata.xml`; folders without one are ignored by the game.
 2. Copy each mod folder **as is** (keep the folder name) to:
    - Switch, game installed with the installer: `sdmc:/switch/isaac-recomp/mods/<folder>/`
-     (created at the first start)
+     (created at the first start; while it has no mod, the installed game reads the
+     NRO's `guest/mods/` instead)
    - Switch, homebrew NRO (`--format nro`): `sdmc:/switch/isaac-recomp/guest/mods/<folder>/`
    - PC: `<instance>/mods/<folder>/` (see [Playing on PC](#playing-on-pc))
 3. Mod save data (Mod Config Menu settings, EID options, …) is not in the mod

@@ -4,6 +4,7 @@
  * can check what the console would install.
  *
  *     host_install <payload dir> <out dir> <header key, 64 hex>
+ *     host_install --nsp <payload dir> <out .nsp> <header key, 64 hex>
  */
 #include "../source/nca_install.h"
 
@@ -73,6 +74,18 @@ static int commit(void *u, const inst_content *c) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 5 && !strcmp(argv[1], "--nsp") && strlen(argv[4]) == 64) {
+        uint8_t key[32];
+        for (int i = 0; i < 32; ++i) sscanf(argv[4] + 2 * i, "%2hhx", &key[i]);
+        char err[256];
+        inst_manifest m;
+        if (inst_read_manifest(argv[2], &m, err, sizeof err) != 0 ||
+            inst_write_nsp(argv[2], &m, key, argv[3], NULL, NULL, err, sizeof err) != 0) {
+            fprintf(stderr, "%s\n", err);
+            return 1;
+        }
+        return 0;
+    }
     if (argc != 4 || strlen(argv[3]) != 64) {
         fprintf(stderr, "usage: host_install <payload dir> <out dir> <header key, 64 hex>\n");
         return 2;
