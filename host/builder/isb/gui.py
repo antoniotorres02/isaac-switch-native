@@ -221,6 +221,7 @@ class App:
             "restart_windows": (t("btn.restart_windows"), self.restart_windows),
             "copy_group": (t("btn.copy_cmd"), lambda: self.copy_text(system.COMMANDS["copy_group"])),
             "copy_start": (t("btn.copy_cmd"), lambda: self.copy_text(system.COMMANDS["copy_start"])),
+            "copy_install_apt": (t("btn.copy_cmd"), lambda: self.copy_text(system.COMMANDS["copy_install_apt"])),
             "retry": (t("btn.check_again"), self.check_docker),
             "wslconfig": (t("btn.wslconfig"), system.edit_wslconfig),
         }

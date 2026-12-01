@@ -20,7 +20,26 @@ def docker_url() -> str:
 
 # What a person on Linux pastes into a terminal; the window copies it for them.
 COMMANDS = {"copy_group": "sudo usermod -aG docker $USER",
-            "copy_start": "sudo systemctl start docker"}
+            "copy_start": "sudo systemctl start docker",
+            # Ubuntu, Debian, Mint, Pop!_OS...: Docker from the distribution, the user in its group.
+            "copy_install_apt": "sudo apt install -y docker.io && sudo usermod -aG docker $USER"}
+
+
+def uses_apt(os_release: str | None = None) -> bool:
+    """A Debian/Ubuntu-family Linux, where `apt install docker.io` is Docker."""
+    if sys.platform == "win32":
+        return False
+    if os_release is None:
+        try:
+            os_release = Path("/etc/os-release").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return False
+    fields = {}
+    for line in os_release.splitlines():
+        key, _, value = line.partition("=")
+        fields[key.strip()] = value.strip().strip('"').lower()
+    family = (fields.get("ID", "") + " " + fields.get("ID_LIKE", "")).split()
+    return any(name in ("debian", "ubuntu") for name in family)
 
 
 def docker_desktop() -> Path | None:

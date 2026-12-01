@@ -93,6 +93,8 @@ def status_items(st: Status, platform: str | None = None) -> list[Item]:
         if win:
             fix = ("install_docker", "docker_page") if system.can_install_docker() else ("docker_page",)
             return [Item(FAIL, "docker.missing_win", fix=fix)]
+        if system.uses_apt():
+            return [Item(FAIL, "docker.missing_apt", fix=("copy_install_apt", "docker_page"))]
         return [Item(FAIL, "docker.missing", fix="docker_page")]
     if st.state == "no_permission":
         return [Item(FAIL, "docker.no_permission", fix="copy_group")]

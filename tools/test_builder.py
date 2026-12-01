@@ -332,12 +332,18 @@ def test_docker_fixes(tmp: Path) -> None:
     linux = {i.key: i.fixes for i in
              dockerctl.status_items(S("missing"), "linux") + dockerctl.status_items(S("no_permission"), "linux")
              + dockerctl.status_items(S("stopped", detail="x"), "linux")}
-    assert linux == {"docker.missing": ("docker_page",), "docker.no_permission": ("copy_group",),
+    missing = ({"docker.missing_apt": ("copy_install_apt", "docker_page")} if system.uses_apt()
+               else {"docker.missing": ("docker_page",)})
+    assert linux == {**missing, "docker.no_permission": ("copy_group",),
                      "docker.stopped": ("copy_start",)}, linux
+    assert system.uses_apt('NAME="Ubuntu"\nID=ubuntu\nID_LIKE=debian\n')
+    assert system.uses_apt('ID=linuxmint\nID_LIKE="ubuntu debian"\n')
+    assert not system.uses_apt('ID=fedora\n')
+    assert not system.uses_apt('ID="arch"\n')
     win = dockerctl.status_items(S("missing"), "win32")[0]
     assert win.key == "docker.missing_win" and "docker_page" in win.fixes
     assert dockerctl.status_items(S("stopped"), "win32")[0].key == "docker.stopped_win"
-    assert set(system.COMMANDS) <= {"copy_group", "copy_start"}
+    assert set(system.COMMANDS) <= {"copy_group", "copy_start", "copy_install_apt"}
     used = set()
     for path in (ROOT / "host/builder/isb").glob("*.py"):
         text = path.read_text(encoding="utf-8")

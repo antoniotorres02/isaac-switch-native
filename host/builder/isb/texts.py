@@ -82,6 +82,12 @@ T: dict[str, tuple[str, str]] = {
                        "detectará sola.",
                        "Docker is not installed. It brings every tool the build uses. Install it (free; “How to "
                        "install Docker” opens the guide for your distribution) and this page will notice."),
+    "docker.missing_apt": ("Docker no está instalado. Pulsa «Copiar el comando», pégalo en una terminal "
+                           "(Ctrl+Alt+T, y Ctrl+Mayús+V para pegar), escribe tu contraseña y, cuando termine, "
+                           "cierra la sesión y vuelve a entrar. Esta página lo detectará sola.",
+                           "Docker is not installed. Press “Copy the command”, paste it in a terminal "
+                           "(Ctrl+Alt+T, then Ctrl+Shift+V to paste), type your password and, when it is done, "
+                           "log out and back in. This page will notice by itself."),
     "docker.missing_win": ("Docker Desktop no está instalado. Es gratis para uso personal y trae todas las "
                            "herramientas del build. Pulsa «Instalar Docker Desktop»: Windows pedirá permiso de "
                            "administrador y puede pedir reiniciar al terminar. Si prefieres hacerlo a mano, "
