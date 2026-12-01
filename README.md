@@ -35,7 +35,16 @@ Linux that does the whole build from your Steam install, with a window that expl
 each step: it finds the game, suggests the files it needs, installs or opens Docker
 Desktop if needed, shows the progress, and copies the result to the SD card.
 Download it from the [latest release](https://github.com/antoniotorres02/isaac-switch-native/releases/latest).
-**Linux is tested; Windows is not tested on a real machine yet.**
+Tested end to end on Windows 11 and on Ubuntu.
+
+<!-- VIDEO TUTORIALS: replace with the YouTube links once uploaded
+[![Install tutorial (Windows)](https://img.youtube.com/vi/WINDOWS_ID/maxresdefault.jpg)](https://youtu.be/WINDOWS_ID)
+Video tutorials, step by step and without voice: Windows (English, Spanish) and Linux (English, Spanish).
+-->
+
+What it leaves on the SD card is an installer: on the console, open it from the homebrew
+menu and press A, and the game appears on the HOME menu (Atmosphère with sigpatches
+is needed). [PLAYING.md](PLAYING.md) has the details.
 
 > **It needs the game's executable without Steam's DRM.** Neither the program nor
 > this repository removes it or explains how. Whether and how you do it is your

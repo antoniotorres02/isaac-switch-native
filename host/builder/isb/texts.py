@@ -226,9 +226,9 @@ T: dict[str, tuple[str, str]] = {
                           "was tested with. Nothing else is installed on your computer, and the build runs "
                           "offline: nothing leaves your machine."),
     "page.options": ("4. Preparado", "4. Ready"),
-    "page.options.intro": ("Todo listo. El build tarda entre 10 y 30 minutos, según el ordenador, y usa unos 4 GiB "
+    "page.options.intro": ("Todo listo. El build tarda entre 10 y 40 minutos, según el ordenador, y usa unos 4 GiB "
                            "de memoria. Puedes dejarlo trabajando: el ordenador no se suspenderá mientras tanto.",
-                           "All set. The build takes 10 to 30 minutes, depending on the computer, and uses about "
+                           "All set. The build takes 10 to 40 minutes, depending on the computer, and uses about "
                            "4 GiB of memory. You can leave it working: the computer will not sleep meanwhile."),
     "page.options.folder": ("Carpeta del resultado:", "Result folder:"),
     "page.options.advanced": ("Opciones avanzadas", "Advanced options"),

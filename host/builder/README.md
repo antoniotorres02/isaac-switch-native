@@ -15,18 +15,20 @@ check and every step explained.
 
 **Tested end to end on Linux and on Windows 11** (2026-12-01, a fresh Windows 11
 virtual machine: download, WSL and Docker Desktop installed by the program, one
-restart, the build in 33 minutes, the copy to the SD card). A Linux build of the
-same version installed and ran on a console.
+restart, the build in 33 to 39 minutes, the copy to the SD card), and what it
+copied to the card installed and ran on a console.
 
 ## Download
 
 From the [latest release](https://github.com/antoniotorres02/isaac-switch-native/releases/latest):
 
-- **Windows**: `isaac-switch-builder.exe`. Double-click it. (Windows SmartScreen may
-  warn that it does not know the program: *More info → Run anyway*.)
-  `isaac-switch-builder-cli.exe` is the same for a terminal.
-- **Linux** (x86-64): `isaac-switch-builder-linux`, then `chmod +x` it and run it. It
-  needs Tk, which desktop distributions already have.
+- **Windows**: `isaac-switch-builder.exe`. Edge warns that it "isn't commonly
+  downloaded": in the download, *… → Keep*, then *Keep anyway* in the arrow of the
+  *Delete* button, then *Open file*. (If Windows SmartScreen appears instead: *More
+  info → Run anyway*.) `isaac-switch-builder-cli.exe` is the same for a terminal.
+- **Linux** (x86-64): `isaac-switch-builder-linux`. In Files, right-click it →
+  *Properties* → turn on *Executable as Program* (or `chmod +x` it), then double-click
+  it. It needs Tk, which desktop distributions already have.
 
 ## What you need
 
@@ -37,7 +39,7 @@ From the [latest release](https://github.com/antoniotorres02/isaac-switch-native
 - **Docker**: Docker Desktop on Windows, Docker Engine on Linux. You do not need
   to set it up beforehand: the program sees if it is missing, not running, or short
   of memory, and offers the fix (below).
-- 4 GiB of memory for Docker, about 6 GiB of disk, and 10 to 30 minutes, depending on the computer.
+- 4 GiB of memory for Docker, about 6 GiB of disk, and 10 to 40 minutes, depending on the computer.
 
 ## Using it
 
