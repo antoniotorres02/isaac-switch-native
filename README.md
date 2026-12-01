@@ -1,7 +1,7 @@
 # Isaac Switch Native
 
 A native Nintendo Switch (libnx homebrew) host for **The Binding of Isaac:
-Repentance+ PC v1.9.7.17**, built on the static recompilation of
+Repentance+ for PC** (the version Steam ships today, v1.9.7.20), built on the static recompilation of
 [the-browsing-of-isaac](https://github.com/xreamm1/the-browsing-of-isaac).
 The same host also runs on x86-64 Linux.
 

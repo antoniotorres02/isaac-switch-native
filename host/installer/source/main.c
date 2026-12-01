@@ -42,11 +42,37 @@ static void logf_(const char *fmt, ...) {
     fflush(g_log);
 }
 
+/* The libnx console font has no accented letters: the Spanish texts are shown
+ * with their plain ASCII letter (instalación -> instalacion). The log keeps UTF-8. */
+static void ascii_fold(char *s) {
+    static const char *const from[] = { "á", "é", "í", "ó", "ú", "Á", "É", "Í", "Ó", "Ú", "ñ", "Ñ", "ü", "è", "«", "»", "…" };
+    static const char *const to[] = { "a", "e", "i", "o", "u", "A", "E", "I", "O", "U", "n", "N", "u", "e", "\"", "\"", "..." };
+    char *w = s;
+    for (const char *r = s; *r;) {
+        size_t k = 0, n = sizeof from / sizeof *from;
+        for (; k < n; ++k) {
+            size_t len = strlen(from[k]);
+            if (!strncmp(r, from[k], len)) {
+                size_t out = strlen(to[k]);
+                memmove(w, to[k], out);   /* never longer than the UTF-8 it replaces */
+                w += out;
+                r += len;
+                break;
+            }
+        }
+        if (k == n) *w++ = *r++;
+    }
+    *w = 0;
+}
+
 static void say(const char *fmt, ...) {
+    char buf[1024];
     va_list ap;
     va_start(ap, fmt);
-    vprintf(fmt, ap);
+    vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
+    ascii_fold(buf);
+    fputs(buf, stdout);
     consoleUpdate(NULL);
 }
 
@@ -134,13 +160,35 @@ typedef struct {
     u8 padding[7];
 } StorageRecord;
 
+/* IApplicationManagerInterface. libnx keeps its own session to it only before
+ * 3.0.0; from 3.0.0 on it has to be requested from ns:am2 (cmd 7996), and the
+ * pre-3.0.0 getter hands back an empty Service: commands sent there fail with
+ * kernel InvalidHandle (0xe401), measured on hardware 2026-12-01. */
+static Service g_am;
+static int g_am_owned;
+
+static Result ns_am_open(void) {
+    if (hosversionBefore(3, 0, 0)) {
+        g_am = *nsGetServiceSession_ApplicationManagerInterface();
+        return 0;
+    }
+    Result rc = nsGetApplicationManagerInterface(&g_am);
+    g_am_owned = R_SUCCEEDED(rc);
+    return rc;
+}
+
+static void ns_am_close(void) {
+    if (g_am_owned) serviceClose(&g_am);
+    g_am_owned = 0;
+}
+
 static Result ns_delete_record(u64 tid) {
-    return serviceDispatchIn(nsGetServiceSession_ApplicationManagerInterface(), 27, tid);
+    return serviceDispatchIn(&g_am, 27, tid);
 }
 
 static Result ns_push_record(u64 tid, const StorageRecord *r) {
     const struct { u8 last_event; u8 padding[7]; u64 tid; } in = { 3, {0}, tid };   /* 3: installed */
-    return serviceDispatchIn(nsGetServiceSession_ApplicationManagerInterface(), 16, in,
+    return serviceDispatchIn(&g_am, 16, in,
                              .buffer_attrs = { SfBufferAttr_HipcMapAlias | SfBufferAttr_In },
                              .buffers = { { r, sizeof *r } });
 }
@@ -232,6 +280,7 @@ static int install(inst_manifest *m) {
 
     if (R_FAILED(rc = nsInitialize())) { snprintf(err, sizeof err, "ns 0x%x", rc); goto out; }
     ns = 1;
+    if (R_FAILED(rc = ns_am_open())) { snprintf(err, sizeof err, "ns am 0x%x", rc); goto out; }
     if (ns_has_record(m->title_id)) logf_("old record removed: 0x%x", ns_delete_record(m->title_id));
     StorageRecord sr = { .key = meta_key, .storage_id = NcmStorageId_SdCard };
     rc = ns_push_record(m->title_id, &sr);
@@ -244,6 +293,7 @@ out:
         say(T("\n\n Install FAILED: %s\n", "\n\n La instalación FALLÓ: %s\n"), err);
         if (ncm >= 2) drop_placeholders();
     }
+    ns_am_close();
     if (ns) nsExit();
     if (ncm >= 3) ncmContentMetaDatabaseClose(&g_db);
     if (ncm >= 2) ncmContentStorageClose(&g_cs);

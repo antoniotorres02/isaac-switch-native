@@ -1,0 +1,21 @@
+{
+  "version": "1.9.7.20",
+  "supported": true,
+  "steam": {
+    "buildid": "26934614",
+    "exe_sha256": "C8337B957B7805AEE1EAC0C49CC7A8EA7BA2E195C7F84A0AB41051406DF9426A"
+  },
+  "pe": {
+    "sha256": "B29CE1C1929FA263E492ED4131416F43253B71428693C59BB52926785FD79ACE",
+    "size": 9349632
+  },
+  "upstream": {
+    "overlay": "upstream.patch"
+  },
+  "functions": {
+    "file": "functions.txt",
+    "count": 25309,
+    "recovered": 11043,
+    "sha256": "6a62bb019fdcdbc9e2ae5f60c01684a10444d21a69581febde1048b4d953d22b"
+  }
+}

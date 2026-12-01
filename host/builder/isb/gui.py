@@ -217,6 +217,8 @@ class App:
             "install_docker": (t("btn.install_docker"), self.install_docker),
             "docker_page": (t("btn.docker_page"), lambda: system.open_url(system.docker_url())),
             "start_docker": (t("btn.start_docker"), self.start_docker),
+            "install_wsl": (t("btn.install_wsl"), self.install_wsl),
+            "restart_windows": (t("btn.restart_windows"), self.restart_windows),
             "copy_group": (t("btn.copy_cmd"), lambda: self.copy_text(system.COMMANDS["copy_group"])),
             "copy_start": (t("btn.copy_cmd"), lambda: self.copy_text(system.COMMANDS["copy_start"])),
             "retry": (t("btn.check_again"), self.check_docker),
@@ -438,6 +440,30 @@ class App:
             self.check_docker()
 
         self.background(lambda: system.install_docker(line), done)
+
+    def install_wsl(self) -> None:
+        if self.busy:
+            return
+        self.busy = True
+        self.image_line.pack(anchor="w")
+        self.image_line.configure(text="wsl --install --no-distribution…")
+        self.refresh_nav()
+
+        def line(text):
+            self.stderr_tail.append(text)
+            self.later(self.image_line.configure, {"text": text[:160]})
+
+        def done(rc):
+            self.busy = False
+            rc = 1 if isinstance(rc, Exception) else rc
+            self.image_line.configure(text=t("docker.installed") if rc == 0 else t("docker.install_failed", rc=rc))
+            self.check_docker()
+
+        self.background(lambda: system.install_wsl(line), done)
+
+    def restart_windows(self) -> None:
+        if messagebox.askyesno(t("app.title"), t("restart.confirm"), parent=self.root):
+            system.restart_windows()
 
     def start_docker(self) -> None:
         system.start_docker_desktop()

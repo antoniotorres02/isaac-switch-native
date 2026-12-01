@@ -1,7 +1,7 @@
 /* Nintendo Switch button glyphs, drawn from the game's own sheets.
  *
  * The PC game only knows the XboxOne/PS4/PS5 glyph sets (it picks one by
- * controller type, 0x00971728), but its buttons.anm2 and
+ * controller type, 0x00971c58), but its buttons.anm2 and
  * controls_buttons.anm2 also carry Nicalis's Switch frames ("Switch",
  * "Switch_Pro") on the same sprite sheets. The .anm2 loader hands each
  * file's XML text to rapidxml; build_native.py's lift hook calls

@@ -23,7 +23,7 @@ GAME="$HOME/.local/share/Steam/steamapps/common/The Binding of Isaac Rebirth"
 
 - **The game**: your own purchased copy of The Binding of Isaac: Rebirth with
   Repentance+, at a version listed as supported in [versions/](versions/README.md)
-  (today **v1.9.7.19**), and its executable in the form described in step 2.
+  (today **v1.9.7.20**), and its executable in the form described in step 2.
   Every address used here is tied to that exact binary.
 - Python 3.12+ (pypcode 4.0.1 requires it), Git, GCC, GNU patch, Docker.
 - Neither Ghidra nor Emscripten: the function list Ghidra finds is stored per
@@ -43,7 +43,7 @@ The pinned versions are also recorded in [upstream.json](upstream.json).
 The pipeline reads the game's executable as a plain Windows PE image, the same
 input the-browsing-of-isaac expects (`tools/isaac-ng.unpacked.exe`). Its
 SHA256 has to be the `pe.sha256` of a supported version in `versions/` (for
-v1.9.7.19, `8c9526c1bf0910a930cba4037d120b357779940bbae34fabc8afaf56150e0b6a`).
+v1.9.7.20, `b29ce1c1929fa263e492ed4131416f43253b71428693c59bb52926785fd79ace`).
 A different file will not work.
 
 **This project does not include, link to or describe any tool or method for
@@ -52,7 +52,7 @@ Whether and how you obtain that image from your own copy is your decision and
 your responsibility under the law that applies to you; check it first.
 
 ```sh
-sha256sum /path/to/isaac-ng.unpacked.exe   # v1.9.7.19: 8c9526c1bf09…
+sha256sum /path/to/isaac-ng.unpacked.exe   # v1.9.7.20: b29ce1c1929f…
 ```
 
 ## 3. Upstream checkout
@@ -74,7 +74,7 @@ executable, including the hash its PE toolkit expects:
 
 ```sh
 for f in "$R"/host/upstream-patches/*.patch \
-         "$R/host/versions/1.9.7.19/upstream.patch"; do
+         "$R/host/versions/1.9.7.20/upstream.patch"; do
   patch -d "$U" -p1 < "$f" || break
 done
 ```
@@ -109,7 +109,7 @@ give the steps below; see `functions_data.py`):
 
 ```sh
 python "$R/host/functions_data.py" write \
-  "$R/host/versions/1.9.7.19" output/recomp/export
+  "$R/host/versions/1.9.7.20" output/recomp/export
 ```
 
 (A maintainer adding a version runs the real Ghidra export instead, with

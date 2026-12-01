@@ -406,7 +406,7 @@ static void draw_background(void) {
     text(48, 218, "The Binding of Isaac", 60, BOLD, 0xf3ece4);
     text_ex(51, 264, "REPENTANCE+", 26, BOLD, 6, 0x000000, 140);
     text_ex(50, 262, "REPENTANCE+", 26, BOLD, 6, 0xe2b464, 255);
-    text_ex(50, 293, "Native port for Nintendo Switch \xc2\xb7 v1.9.7.19", 15, REG, 0, 0xb9aea4, 255);
+    text_ex(50, 293, "Native port for Nintendo Switch \xc2\xb7 v1.9.7.20", 15, REG, 0, 0xb9aea4, 255);
     /* the bars */
     for (int y = 0; y < 52; ++y)
         for (int x = 0; x < W; ++x) blend(x, y, C_NAV, y < 48 ? 235 : 255 - (y - 48) * 50);

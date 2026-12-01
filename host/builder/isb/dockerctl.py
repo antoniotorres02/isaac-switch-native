@@ -99,7 +99,10 @@ def status_items(st: Status, platform: str | None = None) -> list[Item]:
     if st.state == "stopped":
         if win:
             # The page has its own "Check again", and polls by itself.
-            return [Item(FAIL, "docker.stopped_win", fix="start_docker" if system.docker_desktop() else None)]
+            if system.docker_desktop() and system.wsl_installed() is False:
+                return [Item(FAIL, "docker.no_wsl", fix=("install_wsl", "restart_windows"))]
+            fix = ("start_docker", "restart_windows") if system.docker_desktop() else None
+            return [Item(FAIL, "docker.stopped_win", fix=fix)]
         return [Item(FAIL, "docker.stopped", {"detail": st.detail[:200]}, fix="copy_start")]
     if st.state == "windows_containers":
         return [Item(FAIL, "docker.windows_containers")]

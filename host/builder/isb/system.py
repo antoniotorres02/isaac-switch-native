@@ -55,16 +55,62 @@ def can_install_docker() -> bool:
     return winget() is not None
 
 
+NO_WINDOW = 0x08000000   # CREATE_NO_WINDOW
+
+
+def wsl_installed() -> bool | None:
+    """Windows: is WSL itself installed? Docker Desktop needs it and, on a fresh
+    Windows 11, neither its installer nor its first start installs it: it stops at
+    "WSL not installed" (measured with Docker Desktop 4.101, 2026-12-01).
+    None when not on Windows or when it cannot be told."""
+    if sys.platform != "win32":
+        return None
+    try:
+        r = subprocess.run(["wsl.exe", "--status"], capture_output=True, timeout=30, creationflags=NO_WINDOW)
+    except FileNotFoundError:
+        return False
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.returncode == 0
+
+
+def install_wsl(on_line) -> int:
+    """`wsl --install --no-distribution` with Windows' administrator prompt."""
+    ps = ("$p = Start-Process wsl.exe -ArgumentList '--install','--no-distribution' -Verb RunAs -Wait -PassThru "
+          "-WindowStyle Hidden; exit $p.ExitCode")
+    on_line("wsl --install --no-distribution")
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
+                           capture_output=True, text=True, errors="replace", creationflags=NO_WINDOW)
+    except OSError as e:
+        on_line(str(e))
+        return 1
+    for line in (r.stdout + r.stderr).splitlines():
+        if line.strip():
+            on_line(line.strip())
+    return r.returncode
+
+
+def restart_windows() -> None:
+    """Restarts Windows in 10 seconds (Docker Desktop and WSL need it once)."""
+    subprocess.Popen(["shutdown", "/r", "/t", "10"], creationflags=NO_WINDOW)
+
+
 def install_docker(on_line) -> int:
-    """Installs Docker Desktop with winget. Windows asks for administrator permission."""
+    """Installs WSL (if missing) and Docker Desktop with winget. Windows asks for
+    administrator permission; afterwards Windows has to restart once."""
     exe = winget()
     if not exe:
         return 1
+    if wsl_installed() is False:
+        rc = install_wsl(on_line)
+        if rc != 0:
+            return rc
     cmd = [exe, "install", "--exact", "--id", "Docker.DockerDesktop", "--source", "winget",
            "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"]
     try:
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                text=True, encoding="utf-8", errors="replace", creationflags=0x08000000)
+                                text=True, encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
     except OSError as e:
         on_line(str(e))
         return 1

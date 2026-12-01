@@ -417,7 +417,7 @@ static const char DEFAULT_OPTIONS[] =
     "AscentVoiceOver=1\r\nOnlineHud=0\r\nStreamerMode=0\r\nOnlinePlayerVolume=6\r\n"
     "OnlinePlayerOpacity=10\r\nOnlineChatEnabled=1\r\nOnlineChatFilterEnabled=1\r\n"
     "MultiplayerColorSet=0\r\nOnlineInputDelay=3\r\nItemInfoDisplayEnabled=0\r\n"
-    "AcceptedPublicBeta_v1.9.7.17=1\r\nAcceptedPublicBeta_v1.9.7.19=1\r\nAcceptedDataCollectionDisclaimer=1\r\n"
+    "AcceptedPublicBeta_v1.9.7.17=1\r\nAcceptedPublicBeta_v1.9.7.19=1\r\nAcceptedPublicBeta_v1.9.7.20=1\r\nAcceptedDataCollectionDisclaimer=1\r\n"
     "EnableDebugConsole=0\r\nMaxScale=99\r\nMaxRenderScale=2\r\nVSync=1\r\nPauseOnFocusLost=1\r\n"
     "SteamCloud=0\r\nMouseControl=0\r\nBossHpOnBottom=1\r\nAnnouncerVoiceMode=0\r\nConsoleFont=0\r\n"
     "FadedConsoleDisplay=0\r\nSaveCommandHistory=1\r\nWindowWidth=960\r\nWindowHeight=540\r\n"
@@ -564,7 +564,7 @@ static void force_fullscreen_option(void) {
  * older build lacks the current version's line; accepted here as the
  * defaults do, so an update does not stop at the notice. */
 static void accept_beta_notice(void) {
-    static const char line[] = "AcceptedPublicBeta_v1.9.7.19=";
+    static const char line[] = "AcceptedPublicBeta_v1.9.7.20=";
     char path[1300];
     snprintf(path, sizeof path, "%s/%s", g_save_dir, store_rel(OPTIONS_KEY, NULL));
     uint32_t n = 0;

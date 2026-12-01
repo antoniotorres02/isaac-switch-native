@@ -9,8 +9,8 @@ check and every step explained.
 > remove it, nor explain how to do it. Whether and how you do it is your decision
 > and your responsibility under the law that applies to you: check it first.
 > The program recognises Steam's original `isaac-ng.exe` and tells you that it is
-> the right version but still has DRM; for v1.9.7.19 the file it needs has SHA-256
-> `8c9526c1bf0910a930cba4037d120b357779940bbae34fabc8afaf56150e0b6a`
+> the right version but still has DRM; for v1.9.7.20 the file it needs has SHA-256
+> `b29ce1c1929fa263e492ed4131416f43253b71428693c59bb52926785fd79ace`
 > (each version's is in `../versions/<version>/version.json`).
 
 **Linux is tested end to end. Windows is not tested yet**: the Windows paths (Docker
@@ -30,13 +30,13 @@ From the [latest release](https://github.com/antoniotorres02/isaac-switch-native
 ## What you need
 
 - The Binding of Isaac: Rebirth with every expansion up to Repentance+, at the
-  version Steam ships today (v1.9.7.19; the program names it if yours differs),
+  version Steam ships today (v1.9.7.20; the program names it if yours differs),
   installed with Steam.
 - The executable without DRM (see above).
 - **Docker**: Docker Desktop on Windows, Docker Engine on Linux. You do not need
   to set it up beforehand: the program sees if it is missing, not running, or short
   of memory, and offers the fix (below).
-- 4 GiB of memory for Docker, about 6 GiB of disk, and about 10–20 minutes.
+- 4 GiB of memory for Docker, about 6 GiB of disk, and 10 to 30 minutes, depending on the computer.
 
 ## Using it
 
@@ -50,9 +50,12 @@ Run `isaac-switch-builder` (on Windows, `isaac-switch-builder.exe`). Six pages:
    game's folder and picks the right file by its content, whatever its name. Files
    that might be it are in the list; **Choose…** opens in Downloads.
 3. **Docker**, which this page waits for by itself, checking every 5 seconds:
-   - not installed, on Windows: **Install Docker Desktop** (with `winget`, after
-     Windows' administrator prompt), or **Download page**; on Linux, **How to install
-     Docker**;
+   - not installed, on Windows: **Install Docker Desktop** (WSL with `wsl --install
+     --no-distribution`, then Docker Desktop with `winget`, after Windows'
+     administrator prompts), then **Restart Windows** once; or **Download page**; on
+     Linux, **How to install Docker**;
+   - Docker Desktop installed but WSL missing (it stops at "WSL not installed"):
+     **Install WSL**, then **Restart Windows**;
    - installed but closed, on Windows: **Open Docker Desktop**;
    - on Linux, not running or not allowed: **Copy the command**
      (`sudo systemctl start docker`, or `sudo usermod -aG docker $USER`);

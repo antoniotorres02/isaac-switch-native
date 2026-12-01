@@ -94,11 +94,11 @@ COMMON = ["-fno-strict-aliasing", "-fwrapv", "-DRECOMP_MEM_IDENTITY=0",
 #   0x410043 (0x40ee80 in 1.9.7.17), in the .anm2 loader: the XML text pointer
 #   for rapidxml's parse (call at 0x41004d) has just been pushed, so [ESP] is it;
 #   native_glyphs.c may hand the parser a rewritten copy.
-#   0xa30e30 (0xa178d0 in 1.9.7.17), the engine's stream open (the upstream probe wrapper): the path
+#   0xa314c0 (0xa178d0 in 1.9.7.17), the engine's stream open (the upstream probe wrapper): the path
 #   is at [ESP+4]; native_stream_path.c collapses a doubled '/' in it.
 LIFT_HOOKS = [
     (None, "  RECOMP_VA(0x410043u);\n", "  isaac_hook_anm2_text(ESP);\n"),
-    (None, "  if (on) isaac_probe_str(0xa30e30u, \"stream open\", MEMR32(s->ESP + 4u));\n",
+    (None, "  if (on) isaac_probe_str(0xa314c0u, \"stream open\", MEMR32(s->ESP + 4u));\n",
      "  isaac_hook_stream_path(s->ESP);\n"),
 ]
 HOOK_DECLS = ("#include <stdint.h>\nvoid isaac_hook_anm2_text(uint32_t esp);\n"

@@ -42,7 +42,7 @@
 +int isaac_render_gate(void) {
 +    int mode = native_gate_mode();
 +    if (!mode) return 0;
-+    uint32_t game = isaac_r32(0x00c994f8u);
++    uint32_t game = isaac_r32(0x00c9a5f8u);
 +    int have = game && isaac_is_guest_va(game + 0x2650bu);
 +    double now = emscripten_get_now();
 +    int paced = native_paced();

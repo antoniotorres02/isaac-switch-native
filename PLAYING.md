@@ -11,6 +11,32 @@ GAME="$HOME/.local/share/Steam/steamapps/common/The Binding of Isaac Rebirth"
 
 ## Installing on the Switch
 
+### With the Builder (the installer, recommended)
+
+What the [Builder](builder/README.md) (or `build_all.py`, whose default is
+`--format nsp`) leaves in its result folder is copied to the **root** of the SD
+card:
+
+```
+sdmc:/switch/isaac-recomp-installer.nro
+sdmc:/switch/isaac-recomp/install/program.nca, control.nca, install.txt
+```
+
+You need Atmosphère **with sigpatches**, and about 2.2 GB free on the SD card while
+installing. On the console:
+
+1. Open the homebrew menu and start **ISAAC RECOMP INSTALLER**.
+2. Press **A**. It installs **ISAAC REPENTANCE+ NS1 RECOMP** on the HOME menu
+   (about a minute) and says *Installed*.
+3. Press **X** to delete the install files (1 GB), then **+** to leave.
+4. Start the game from the HOME menu like any other.
+
+Saves go in `sdmc:/switch/isaac-recomp/saves/` and mods in
+`sdmc:/switch/isaac-recomp/mods/<mod folder>/`. To uninstall: System Settings →
+Data Management. Installing a newer build over it replaces it and keeps the saves.
+
+### The homebrew NRO (`--format nro`)
+
 You need a Switch running custom firmware (tested with Atmosphère on a
 Switch Lite) and a homebrew launcher that can start NROs in **Application
 mode**: hbmenu opened by holding R while launching a game, or Sphaira (tested

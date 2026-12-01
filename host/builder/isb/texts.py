@@ -98,19 +98,25 @@ T: dict[str, tuple[str, str]] = {
                        "Docker is not running. Start it in a terminal with\n"
                        "    sudo systemctl start docker\n(or open Docker Desktop). This page notices by itself."),
     "docker.stopped_win": ("Docker Desktop no está abierto. Pulsa «Abrir Docker Desktop» y espera a que diga "
-                           "«Engine running» (la primera vez te pedirá aceptar sus condiciones; no hace falta "
-                           "crear cuenta). Esta página lo detecta sola.",
+                           "«Engine running» (no hace falta crear cuenta: «Skip»). Si acabas de instalarlo, o "
+                           "Docker dice que falta «Virtual Machine Platform» o que hay que reiniciar, pulsa "
+                           "«Reiniciar Windows» y vuelve a abrir este programa. Esta página lo detecta sola.",
                            "Docker Desktop is not open. Press “Open Docker Desktop” and wait until it says "
-                           "“Engine running” (the first time it asks you to accept its terms; no account is "
-                           "needed). This page notices by itself."),
+                           "“Engine running” (no account is needed: “Skip”). If you have just installed it, or "
+                           "Docker says “Virtual Machine Platform” is missing or that Windows must restart, press "
+                           "“Restart Windows” and open this program again. This page notices by itself."),
+    "docker.no_wsl": ("Falta WSL, la parte de Windows sobre la que funciona Docker Desktop. Pulsa «Instalar WSL» "
+                      "(acepta el aviso de administrador) y después «Reiniciar Windows».",
+                      "WSL is missing: the part of Windows Docker Desktop runs on. Press “Install WSL” (accept "
+                      "the administrator prompt), then “Restart Windows”."),
     "docker.waiting": ("Esperando a Docker: se comprueba solo cada 5 segundos.",
                        "Waiting for Docker: checked again every 5 seconds."),
     "docker.installing": ("Instalando Docker Desktop (unos minutos; acepta el aviso de administrador de Windows)…",
                           "Installing Docker Desktop (a few minutes; accept Windows' administrator prompt)…"),
-    "docker.installed": ("Docker Desktop está instalado. Si Windows pide reiniciar, reinicia y vuelve a abrir este "
-                         "programa; si no, pulsa «Abrir Docker Desktop».",
-                         "Docker Desktop is installed. If Windows asks to restart, restart and open this program "
-                         "again; otherwise press “Open Docker Desktop”."),
+    "docker.installed": ("Docker Desktop está instalado. Ahora pulsa «Reiniciar Windows» y, cuando vuelva, abre "
+                         "otra vez este programa.",
+                         "Docker Desktop is installed. Now press “Restart Windows” and, when it is back, open this "
+                         "program again."),
     "docker.install_failed": ("La instalación no terminó (código {rc}). Prueba con «Página de descarga».",
                               "The installation did not finish (code {rc}). Try “Download page”."),
     "docker.windows_containers": ("Docker Desktop está en modo «contenedores Windows». Clic derecho en su icono "
@@ -177,6 +183,10 @@ T: dict[str, tuple[str, str]] = {
     "btn.docker_page": ("Página de descarga" if sys.platform == "win32" else "Cómo instalar Docker",
                         "Download page" if sys.platform == "win32" else "How to install Docker"),
     "btn.start_docker": ("Abrir Docker Desktop", "Open Docker Desktop"),
+    "btn.install_wsl": ("Instalar WSL", "Install WSL"),
+    "btn.restart_windows": ("Reiniciar Windows", "Restart Windows"),
+    "restart.confirm": ("Windows se reiniciará en 10 segundos. Guarda lo que tengas abierto. ¿Reiniciar ahora?",
+                        "Windows will restart in 10 seconds. Save anything you have open. Restart now?"),
     "btn.copy_cmd": ("Copiar el comando", "Copy the command"),
     "copied": ("Copiado. Pégalo en una terminal.", "Copied. Paste it in a terminal."),
     "btn.wslconfig": ("Abrir .wslconfig", "Open .wslconfig"),
@@ -203,17 +213,17 @@ T: dict[str, tuple[str, str]] = {
                        "contenido.",
                        "Choose the .exe without DRM. Its name does not matter; it is checked by its content."),
     "page.docker": ("3. Docker", "3. Docker"),
-    "page.docker.intro": ("Docker trae todas las herramientas del build (Ghidra, compiladores…) a la versión "
+    "page.docker.intro": ("Docker trae todas las herramientas del build (compiladores…) a la versión "
                           "exacta con la que se probó. No se instala nada más en tu ordenador, y el build "
                           "corre sin conexión: nada sale de tu equipo.",
-                          "Docker brings every tool the build uses (Ghidra, compilers…) at the exact version it "
+                          "Docker brings every tool the build uses (compilers…) at the exact version it "
                           "was tested with. Nothing else is installed on your computer, and the build runs "
                           "offline: nothing leaves your machine."),
     "page.options": ("4. Preparado", "4. Ready"),
-    "page.options.intro": ("Todo listo. El build tarda unos 45 minutos (25 de ellos en Ghidra) y usa unos 8 GiB "
+    "page.options.intro": ("Todo listo. El build tarda entre 10 y 30 minutos, según el ordenador, y usa unos 4 GiB "
                            "de memoria. Puedes dejarlo trabajando: el ordenador no se suspenderá mientras tanto.",
-                           "All set. The build takes about 45 minutes (25 of them in Ghidra) and uses about "
-                           "8 GiB of memory. You can leave it working: the computer will not sleep meanwhile."),
+                           "All set. The build takes 10 to 30 minutes, depending on the computer, and uses about "
+                           "4 GiB of memory. You can leave it working: the computer will not sleep meanwhile."),
     "page.options.folder": ("Carpeta del resultado:", "Result folder:"),
     "page.options.advanced": ("Opciones avanzadas", "Advanced options"),
     "page.options.steam": ("Incluir Steam Cloud (sincronizar partidas desde la consola)",
@@ -222,7 +232,6 @@ T: dict[str, tuple[str, str]] = {
                                    "queda en texto plano en la SD. Lee STEAM-CLOUD.md antes de activarlo.",
                                    "The console signs in to Steam as an UNOFFICIAL client, with a token kept in "
                                    "plain text on the SD card. Read STEAM-CLOUD.md before turning it on."),
-    "page.options.threads": ("Hilos de Ghidra (vacío = automático):", "Ghidra threads (empty = automatic):"),
     "page.options.jobs": ("Trabajos de compilación (vacío = automático):", "Compile jobs (empty = automatic):"),
     "page.options.volume": ("Los ficheros de trabajo (~4 GB) se guardan en un volumen de Docker; el resultado se "
                             "copia a esta carpeta.",
@@ -242,7 +251,7 @@ T: dict[str, tuple[str, str]] = {
     "page.build.problems": ("El contenedor no puede empezar:", "The container cannot start:"),
     "page.result": ("6. ¡Hecho!", "6. Done!"),
     "page.result.intro": ("El instalador y el juego están en:", "The installer and the game are in:"),
-    "page.result.hash": ("SHA-256 del NRO del juego: {sha}", "Game NRO SHA-256: {sha}"),
+    "page.result.hash": ("Huella del juego construido (SHA-256): {sha}", "Fingerprint of the built game (SHA-256): {sha}"),
     "page.result.how": (
         "Copia el CONTENIDO de esa carpeta a la raíz de la SD (con un lector de tarjetas, o con el botón de abajo). "
         "Tus partidas no se tocan.\n\nEn la consola, abre el menú homebrew, lanza isaac-recomp-installer y pulsa A: "

@@ -68,7 +68,13 @@ made-up header key, and has hactool (devkitA64 image) verify them: every hash
 level GOOD, RomFS/ExeFS byte for byte, cnmt hashes and the ncm record.
 `build.py` builds the NRO with `-Wall -Wextra -Werror`.
 
-Status (2026-11-22): host only. The format checks pass, and also at full size
-(the 1.9.7.17 build: program NCA 1,059 MB, every level GOOD). **Not yet run
-on a console**: the spl derivation, ncm/ns calls, booting the NSO and the mods
-folder are untested there.
+Status (2026-12-01): **tested on a console** (Atmosphère with sigpatches, Sphaira
+in Application mode). With the v1.9.7.20 build the installer derived the header
+key, installed the three NCAs and pushed the application record; the title showed
+on the HOME menu, its launcher found the 22 game files in the RomFS, and a run
+reached Basement I and closed cleanly with HOME → Close (`end: PASS`, graphics and
+audio PASS). The first attempt failed at the last step (`ns record 0xe401`,
+kernel InvalidHandle): from 3.0.0 on, `IApplicationManagerInterface` has to be
+requested with `nsGetApplicationManagerInterface`; fixed in `main.c`. A second
+install over a failed one replaces it. Mods from `sdmc:/switch/isaac-recomp/mods/`
+are still untested on the console.

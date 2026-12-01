@@ -16,7 +16,7 @@ the same executable (below) and Docker.
 ## What you need
 
 - **Your own purchased copy** of The Binding of Isaac: Rebirth with all its
-  expansions through Repentance+, at the version Steam ships today (**v1.9.7.19**).
+  expansions through Repentance+, at the version Steam ships today (**v1.9.7.20**).
   The build names the version it supports if yours differs.
 - **The executable described below.** This is the one step this guide does not
   cover.
@@ -38,11 +38,11 @@ or describe any tool or method for it. Whether and how you do it is your decisio
 and your responsibility under the law that applies to you. Please check that first.
 
 The file has to be exactly the one for your version, because every address in the
-build belongs to it. For v1.9.7.19:
+build belongs to it. For v1.9.7.20:
 
 ```sh
 sha256sum isaac-ng.unpacked.exe
-# 8c9526c1bf0910a930cba4037d120b357779940bbae34fabc8afaf56150e0b6a
+# b29ce1c1929fa263e492ed4131416f43253b71428693c59bb52926785fd79ace
 ```
 
 Name it however you like; the command below mounts it under the name the build
