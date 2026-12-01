@@ -13,9 +13,10 @@ check and every step explained.
 > `b29ce1c1929fa263e492ed4131416f43253b71428693c59bb52926785fd79ace`
 > (each version's is in `../versions/<version>/version.json`).
 
-**Linux is tested end to end. Windows is not tested yet**: the Windows paths (Docker
-Desktop, a Docker volume for the work, the copy to your folder) were exercised on
-Linux, never on a Windows machine.
+**Tested end to end on Linux and on Windows 11** (2026-12-01, a fresh Windows 11
+virtual machine: download, WSL and Docker Desktop installed by the program, one
+restart, the build in 33 minutes, the copy to the SD card). A Linux build of the
+same version installed and ran on a console.
 
 ## Download
 
