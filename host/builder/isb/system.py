@@ -27,9 +27,9 @@ COMMANDS = {"copy_group": "sudo usermod -aG docker $USER",
 
 def uses_apt(os_release: str | None = None) -> bool:
     """A Debian/Ubuntu-family Linux, where `apt install docker.io` is Docker."""
-    if sys.platform == "win32":
-        return False
     if os_release is None:
+        if sys.platform == "win32":
+            return False
         try:
             os_release = Path("/etc/os-release").read_text(encoding="utf-8", errors="replace")
         except OSError:
