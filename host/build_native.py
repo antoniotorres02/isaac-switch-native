@@ -121,6 +121,11 @@ LIFT_EDITS = [
 ]
 
 
+def icon_args(icon: Path) -> list[str]:
+    """elf2nro's --icon when the 256x256 JPEG is there (hbmenu shows a generic one otherwise)."""
+    return ["--icon=" + str(icon)] if icon.exists() else []
+
+
 def hooked_lift_sources(gu: Path, out: Path) -> dict:
     """Copies of the lifted files that carry hooks, rewritten only on change
     (a fresh mtime would recompile them every build)."""
@@ -437,7 +442,7 @@ def main() -> int:
         for cmd in ([dkp + "/tools/bin/nacptool", "--create", "ISAAC REPENTANCE+ NS1 RECOMP", "isaacport",
                      "0.1.0", str(nacp)],
                     [dkp + "/tools/bin/elf2nro", str(exe), str(nro), "--nacp=" + str(nacp),
-                     "--romfsdir=" + str(romfs)]):
+                     "--romfsdir=" + str(romfs), *icon_args(HERE / "icons" / "game.jpg")]):
             r = sh(cmd)
             if r.returncode:
                 print(r.stdout + r.stderr)

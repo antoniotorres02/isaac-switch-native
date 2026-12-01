@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+ICON = HERE.parent / "icons" / "installer.jpg"   # 256x256 JPEG for hbmenu
 SOURCES = ["main.c", "nca_install.c", "switch_crypto.c"]
 NAME = "isaac-recomp-installer"
 
@@ -46,7 +47,8 @@ def main(argv=None) -> int:
         sys.exit(r.stderr)
     nacp, nro = out / (NAME + ".nacp"), out / (NAME + ".nro")
     for cmd in ([dkp + "/tools/bin/nacptool", "--create", "ISAAC RECOMP INSTALLER", "isaacport", "0.1.0", str(nacp)],
-                [dkp + "/tools/bin/elf2nro", str(elf), str(nro), "--nacp=" + str(nacp)]):
+                [dkp + "/tools/bin/elf2nro", str(elf), str(nro), "--nacp=" + str(nacp),
+                 *(["--icon=" + str(ICON)] if ICON.exists() else [])]):
         r = subprocess.run(cmd, capture_output=True, text=True)
         if r.returncode:
             sys.exit(r.stdout + r.stderr)

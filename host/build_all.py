@@ -33,6 +33,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+GAME_ICON = HERE / "icons" / "game.jpg"   # HOME menu / hbmenu icon (256x256 JPEG)
 sys.path.insert(0, str(HERE))
 import versions  # noqa: E402
 
@@ -401,7 +402,7 @@ def build_stages(args, up: Path, out: Path) -> list[Stage]:
         r.sh(["python", HERE / "installer" / "payload.py", "--elf", variant / "isaac-repentance-ns1-recomp.elf",
               "--segs", romfs / "isaac.segs.bin", "--index", romfs / "instance_index.json",
               "--bundle", up / ".scratch" / "game-bundle", "--bench", romfs / "isaac-bench",
-              "--out", payload_dir(out)])
+              "--out", payload_dir(out), *(["--icon", GAME_ICON] if GAME_ICON.exists() else [])])
 
     def sd_card(r: Runner) -> None:
         if args.format == "nsp":

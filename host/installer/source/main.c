@@ -28,9 +28,6 @@ Result inst_switch_header_key(u8 out[32]);
 
 /* ---- text -------------------------------------------------------------------------- */
 
-static int g_es;
-#define T(en, es) (g_es ? (es) : (en))
-
 static FILE *g_log;
 static void logf_(const char *fmt, ...) {
     if (!g_log) return;
@@ -42,8 +39,9 @@ static void logf_(const char *fmt, ...) {
     fflush(g_log);
 }
 
-/* The libnx console font has no accented letters: the Spanish texts are shown
- * with their plain ASCII letter (instalación -> instalacion). The log keeps UTF-8. */
+/* The libnx console font has no accented letters: they are shown with their plain
+ * ASCII letter (Atmosphère -> Atmosphere). The log keeps UTF-8. The installer is in
+ * English only, like the game's launch screen. */
 static void ascii_fold(char *s) {
     static const char *const from[] = { "á", "é", "í", "ó", "ú", "Á", "É", "Í", "Ó", "Ú", "ñ", "Ñ", "ü", "è", "«", "»", "…" };
     static const char *const to[] = { "a", "e", "i", "o", "u", "A", "E", "I", "O", "U", "n", "N", "u", "e", "\"", "\"", "..." };
@@ -76,15 +74,6 @@ static void say(const char *fmt, ...) {
     consoleUpdate(NULL);
 }
 
-static void detect_language(void) {
-    u64 code = 0;
-    SetLanguage lang;
-    if (R_SUCCEEDED(setInitialize())) {
-        if (R_SUCCEEDED(setGetSystemLanguage(&code)) && R_SUCCEEDED(setMakeLanguage(code, &lang)))
-            g_es = lang == SetLanguage_ES || lang == SetLanguage_ES419;
-        setExit();
-    }
-}
 
 /* ---- ncm ----------------------------------------------------------------------------- */
 
@@ -215,7 +204,7 @@ static int install(inst_manifest *m) {
     NcmContentId old[MAX_OLD];
     s32 nold = 0;
 
-    say(T("\n Deriving this console's header key... ", "\n Obteniendo la clave de cabecera de esta consola... "));
+    say("\n Deriving this console's header key... ");
     rc = inst_switch_header_key(key);
     logf_("header key: 0x%x", rc);
     if (R_FAILED(rc)) { snprintf(err, sizeof err, "spl 0x%x", rc); goto out; }
@@ -224,8 +213,7 @@ static int install(inst_manifest *m) {
     if (R_FAILED(rc = ncmInitialize())) { snprintf(err, sizeof err, "ncm 0x%x", rc); goto out; }
     ncm = 1;
     if (R_FAILED(rc = ncmOpenContentStorage(&g_cs, NcmStorageId_SdCard))) {
-        snprintf(err, sizeof err, T("the SD card's content storage did not open (0x%x)",
-                                    "no se pudo abrir el almacenamiento de la SD (0x%x)"), rc);
+        snprintf(err, sizeof err, "the SD card's content storage did not open (0x%x)", rc);
         ncm = 1;
         goto out;
     }
@@ -240,8 +228,7 @@ static int install(inst_manifest *m) {
     ncmContentStorageGetFreeSpaceSize(&g_cs, &free_space);
     logf_("free space %lld, need %llu", (long long)free_space, (unsigned long long)m->total);
     if (free_space && (u64)free_space < m->total + (16u << 20)) {
-        snprintf(err, sizeof err, T("not enough space on the SD card: %llu MB free, %llu MB needed",
-                                    "no hay espacio en la SD: %llu MB libres, %llu MB necesarios"),
+        snprintf(err, sizeof err, "not enough space on the SD card: %llu MB free, %llu MB needed",
                  (unsigned long long)(free_space >> 20), (unsigned long long)(m->total >> 20) + 16);
         goto out;
     }
@@ -253,11 +240,10 @@ static int install(inst_manifest *m) {
         if (R_SUCCEEDED(ncmContentMetaDatabaseListContentInfo(&g_db, &n, info, MAX_OLD, &meta_key, 0)))
             for (s32 i = 0; i < n; ++i) old[nold++] = info[i].content_id;
         logf_("an earlier install: %d content(s)", nold);
-        say(T(" An earlier install was found; it will be replaced.\n",
-              " Hay una instalación anterior; se sustituirá.\n"));
+        say(" An earlier install was found; it will be replaced.\n");
     }
 
-    say(T(" Installing (the screen updates as it goes)...\n", " Instalando (la pantalla se actualiza sola)...\n"));
+    say(" Installing (the screen updates as it goes)...\n");
     inst_io io = { NULL, io_create, io_write, io_commit, io_progress };
     uint8_t record[0x100];
     size_t record_len = 0;
@@ -290,7 +276,7 @@ static int install(inst_manifest *m) {
 out:
     if (!ok) {
         logf_("FAILED: %s", err);
-        say(T("\n\n Install FAILED: %s\n", "\n\n La instalación FALLÓ: %s\n"), err);
+        say("\n\n Install FAILED: %s\n", err);
         if (ncm >= 2) drop_placeholders();
     }
     ns_am_close();
@@ -321,34 +307,28 @@ int main(int argc, char **argv) {
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
     PadState pad;
     padInitializeDefault(&pad);
-    detect_language();
     g_log = fopen(LOG_PATH, "w");
 
-    say("\n \x1b[1mISAAC REPENTANCE+ NS1 RECOMP\x1b[0m  -  %s\n\n", T("installer", "instalador"));
+    say("\n \x1b[1mISAAC REPENTANCE+ NS1 RECOMP\x1b[0m  -  %s\n\n", "installer");
     inst_manifest m;
     char err[256];
     int state;                                   /* 0 ready, 1 installed, 2 nothing to do */
     if (inst_read_manifest(PAYLOAD, &m, err, sizeof err) != 0) {
         logf_("manifest: %s", err);
-        say(T(" No install files: %s\n\n Build them with Isaac Switch Builder and copy its sd-card folder\n"
-              " to the root of the SD card.\n",
-              " No hay ficheros de instalación: %s\n\n Genéralos con Isaac Switch Builder y copia su carpeta sd-card\n"
-              " a la raíz de la SD.\n"), err);
+        say(" No install files: %s\n\n Build them with Isaac Switch Builder and copy its sd-card folder\n"
+              " to the root of the SD card.\n", err);
         state = 2;
     } else {
         logf_("manifest: title %016llx, %d contents, %llu bytes", (unsigned long long)m.title_id, m.count,
               (unsigned long long)m.total);
-        say(T(" Title id      %016llX\n Version       %s\n Size          %llu MB\n Installs to   SD card\n\n",
-              " Id de título  %016llX\n Versión       %s\n Tamaño        %llu MB\n Se instala en la tarjeta SD\n\n"),
+        say(" Title id      %016llX\n Version       %s\n Size          %llu MB\n Installs to   SD card\n\n",
             (unsigned long long)m.title_id, m.display_version, (unsigned long long)(m.total >> 20));
-        say(T(" Needs Atmosphère with sigpatches. Mods go in sdmc:/switch/isaac-recomp/mods/\n"
-              " and saves stay in sdmc:/switch/isaac-recomp/saves/.\n\n",
-              " Necesita Atmosphère con sigpatches. Los mods van en sdmc:/switch/isaac-recomp/mods/\n"
-              " y las partidas siguen en sdmc:/switch/isaac-recomp/saves/.\n\n"));
-        say(T(" \x1b[1mA\x1b[0m install    \x1b[1m+\x1b[0m exit\n", " \x1b[1mA\x1b[0m instalar    \x1b[1m+\x1b[0m salir\n"));
+        say(" Needs Atmosphère with sigpatches. Mods go in sdmc:/switch/isaac-recomp/mods/\n"
+              " and saves stay in sdmc:/switch/isaac-recomp/saves/.\n\n");
+        say(" \x1b[1mA\x1b[0m install    \x1b[1m+\x1b[0m exit\n");
         state = 0;
     }
-    if (state == 2) say(T("\n \x1b[1m+\x1b[0m exit\n", "\n \x1b[1m+\x1b[0m salir\n"));
+    if (state == 2) say("\n \x1b[1m+\x1b[0m exit\n");
 
     while (appletMainLoop()) {
         padUpdate(&pad);
@@ -361,19 +341,16 @@ int main(int argc, char **argv) {
             appletSetAutoSleepDisabled(false);
             appletEndBlockingHomeButton();
             if (ok) {
-                say(T("\n \x1b[32mInstalled.\x1b[0m The game is on the HOME menu.\n\n"
+                say("\n \x1b[32mInstalled.\x1b[0m The game is on the HOME menu.\n\n"
                       " \x1b[1mX\x1b[0m delete the install files (%llu MB)    \x1b[1m+\x1b[0m exit\n",
-                      "\n \x1b[32mInstalado.\x1b[0m El juego está en el menú HOME.\n\n"
-                      " \x1b[1mX\x1b[0m borrar los ficheros de instalación (%llu MB)    \x1b[1m+\x1b[0m salir\n"),
                     (unsigned long long)(m.total >> 20));
                 state = 1;
             } else {
-                say(T("\n Details in %s\n \x1b[1mA\x1b[0m try again    \x1b[1m+\x1b[0m exit\n",
-                      "\n Detalles en %s\n \x1b[1mA\x1b[0m reintentar    \x1b[1m+\x1b[0m salir\n"), LOG_PATH);
+                say("\n Details in %s\n \x1b[1mA\x1b[0m try again    \x1b[1m+\x1b[0m exit\n", LOG_PATH);
             }
         } else if (state == 1 && (down & HidNpadButton_X)) {
             delete_payload(&m);
-            say(T(" Install files deleted.  \x1b[1m+\x1b[0m exit\n", " Ficheros borrados.  \x1b[1m+\x1b[0m salir\n"));
+            say(" Install files deleted.  \x1b[1m+\x1b[0m exit\n");
             state = 2;
         }
         consoleUpdate(NULL);
