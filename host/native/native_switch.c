@@ -478,6 +478,8 @@ static void check_game_files(void) {
     if (isaac_gamefiles_blocking(&f)) {
         int bad = f.missing + f.truncated, shown = 0;
         g_ln.files = ISAAC_FILES_BAD;
+        g_ln.files_total = f.total;
+        g_ln.files_found = f.total - bad;
         snprintf(g_ln.files_summary, sizeof g_ln.files_summary, "%d of %d %s", bad, f.total,
                  f.missing ? "missing" : "cut short");
         int n = 0;
@@ -492,6 +494,7 @@ static void check_game_files(void) {
                              : ". Copy them from your PC install to sdmc:/switch/isaac-recomp/guest.");
     } else {
         g_ln.files = ISAAC_FILES_OK;
+        g_ln.files_found = g_ln.files_total = f.total;
         snprintf(g_ln.files_summary, sizeof g_ln.files_summary, "%d of %d found", f.total, f.total);
     }
     pthread_mutex_unlock(&g_ln_lock);
@@ -1191,6 +1194,37 @@ static void steam_sync_run(int push) {
 }
 #endif
 
+/* "Today", "Yesterday" or "Dec 8", from the newest save on the SD card, for
+ * the screen's LAST PLAYED, as Steam shows it; "" without saves. */
+static void last_played(char *out, size_t cap) {
+    out[0] = 0;
+    DIR *d = opendir(ROOT "/saves");
+    if (!d) return;
+    time_t newest = 0;
+    struct dirent *e;
+    while ((e = readdir(d))) {
+        const char *dot = strrchr(e->d_name, '.');
+        if (!dot || strcmp(dot, ".dat")) continue;
+        char path[512];
+        struct stat st;
+        snprintf(path, sizeof path, ROOT "/saves/%s", e->d_name);
+        if (stat(path, &st) == 0 && st.st_mtime > newest) newest = st.st_mtime;
+    }
+    closedir(d);
+    if (!newest) return;
+    time_t now = time(NULL);
+    struct tm a, b;
+    localtime_r(&newest, &a);
+    localtime_r(&now, &b);
+    long days = (long)(b.tm_year - a.tm_year) * 366 + (b.tm_yday - a.tm_yday);
+    static const char *const MON[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                       "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+    if (days == 0) snprintf(out, cap, "Today");
+    else if (days == 1) snprintf(out, cap, "Yesterday");
+    else if (a.tm_year == b.tm_year) snprintf(out, cap, "%s %d", MON[a.tm_mon], a.tm_mday);
+    else snprintf(out, cap, "%s %d, %d", MON[a.tm_mon], a.tm_mday, a.tm_year + 1900);
+}
+
 /* The screen until the player decides: 1 Play, 0 left (+ or HOME), -1 the
  * screen could not be set up (nothing ran: the caller syncs without it). */
 static int launcher_run(void) {
@@ -1214,6 +1248,11 @@ static int launcher_run(void) {
         return -1;
     }
     framebufferMakeLinear(&fb);
+    /* the player's library banner and logo, when the build found them */
+    stage("launcher: art %d of 3", isaac_launcher_load_art("romfs:/launcher"));
+    pthread_mutex_lock(&g_ln_lock);
+    last_played(g_ln.last_played, sizeof g_ln.last_played);
+    pthread_mutex_unlock(&g_ln_lock);
 #ifdef ISAAC_NO_STEAM
     stage("launcher: shown (built without Steam)");
     g_ln.phase = ISAAC_LAUNCHER_OFF;

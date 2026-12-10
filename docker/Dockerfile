@@ -66,8 +66,11 @@ RUN set -eu; \
 FROM python@sha256:e697c81897302a4c4333bade000d98038fbb21eb064f8ee1fd42d02ebcd9d337
 
 # patch applies upstream's fixes and ours (host/patches).
+# mono-runtime (about 45 MB) runs Steamless, the third-party DRM remover the
+# builder program downloads from GitHub only when its user asks for it
+# (steamless_unpack.py). Steamless itself is never part of this image.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends patch \
+ && apt-get install -y --no-install-recommends patch mono-runtime \
  && rm -rf /var/lib/apt/lists/*
 
 # Only what the pipeline imports: pypcode and capstone lift, pefile reads the

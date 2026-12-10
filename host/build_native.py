@@ -273,6 +273,8 @@ def main() -> int:
                     help="skip recompiling lifted TUs whose objects are already up to date")
     ap.add_argument("--extra-patches", type=Path,
                     help="also apply this directory's *.patch after patches/ (work in progress; use with --out)")
+    ap.add_argument("--launcher-art", type=Path,
+                    help="launcher_art.py's output: the launch screen's banner and logo, put in romfs:/launcher")
     ap.add_argument("--no-steam", action="store_true",
                     help="leave out everything that talks to Steam: Cloud sync, sign-in, ownership check "
                          "and the network code behind them (variant <profile>-nosteam unless --tag says otherwise)")
@@ -437,6 +439,10 @@ def main() -> int:
             sys.exit("missing %s: run the upstream ship.py build first" % index)
         shutil.copy2(index, romfs / "instance_index.json")
         shutil.copytree(HERE / "bench" / "isaac-bench", romfs / "isaac-bench")   # --bench
+        if args.launcher_art:   # the launch screen's banner and logo (launcher_art.py)
+            (romfs / "launcher").mkdir()
+            for pic in sorted(args.launcher_art.glob("*.rgba")):
+                shutil.copy2(pic, romfs / "launcher" / pic.name)
         nacp = out / variant / "isaac-repentance-ns1-recomp.nacp"
         nro = out / variant / "isaac-repentance-ns1-recomp.nro"
         for cmd in ([dkp + "/tools/bin/nacptool", "--create", "ISAAC REPENTANCE+ NS1 RECOMP", "isaacport",

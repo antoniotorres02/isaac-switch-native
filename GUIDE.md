@@ -32,10 +32,18 @@ running.
 
 ## The executable
 
-The build needs the game's executable with Steam's DRM removed. That step is
-required, and this guide does not cover it: this project does not include, link to
-or describe any tool or method for it. Whether and how you do it is your decision
-and your responsibility under the law that applies to you. Please check that first.
+The build needs the game's executable with Steam's DRM removed. Whether and how
+you do it is your decision and your responsibility under the law that applies to
+you. Please check that first, and do it only with your own, legally bought copy.
+
+If you choose to, the build can do it with
+[Steamless](https://github.com/atom0s/Steamless) (by atom0s, CC BY-NC-ND 4.0), a
+third-party tool this project does not include: download its v3.1.0.5 release
+yourself and the build runs it under Mono on a copy of Steam's `isaac-ng.exe`
+(`steamless_unpack.py`). The zip must have SHA-256
+`e3e2d22e098ff3fb359b2876aa2bed9596f0501e6ff588cbffae90a76d2dc4f5`, and the result
+is checked against the hash below before anything else runs. See *Build* for the
+command. The builder program does the same with a button, after a notice.
 
 The file has to be exactly the one for your version, because every address in the
 build belongs to it. For v1.9.7.20:
@@ -71,6 +79,18 @@ docker run --rm --network none -u "$(id -u):$(id -g)" \
   isaac-switch-builder
 ```
 
+With Steamless instead of an executable you already have, mount the zip and pass
+`--steamless`; the unpacked executable is written to `isaac-build/input/`:
+
+```sh
+curl -LO https://github.com/atom0s/Steamless/releases/download/v3.1.0.5/Steamless.v3.1.0.5.-.by.atom0s.zip
+docker run --rm --network none -u "$(id -u):$(id -g)" \
+  -v "$PWD/Steamless.v3.1.0.5.-.by.atom0s.zip":/input/steamless.zip:ro \
+  -v "$GAME":/game:ro \
+  -v "$PWD/isaac-build":/work \
+  isaac-switch-builder --steamless /input/steamless.zip
+```
+
 The executable and the game are mounted read-only, and the build has no network:
 nothing leaves your machine. You will see nine steps:
 
@@ -90,13 +110,23 @@ step it was on. Each step's output is in `isaac-build/logs/`.
 
 Add `--check-only` at the end of the command to run only the checks.
 
-### Steam Cloud is left out by default
+### Steam Cloud is included by default
 
 The console can sign in to Steam, download your Cloud saves and upload them again
 (from the in-game panel, hold − and press +, and when the game closes), but it does
-so as an unofficial Steam client. To include it, read
-[STEAM-CLOUD.md](STEAM-CLOUD.md), then add `--steam` at the end of the command and
-run it again; only the last two steps repeat.
+so as an unofficial Steam client: read [STEAM-CLOUD.md](STEAM-CLOUD.md). To leave all
+of it out, add `--no-steam` at the end of the command and run it again; only the last
+steps repeat.
+
+### The launch screen's banner
+
+The console's launch screen looks like the game's page in the Steam library, with
+your library's banner and logo. They come from your own Steam: copy
+`library_hero.jpg` and `logo.png` from Steam's `appcache/librarycache/250900/` (in a
+subfolder with a long name in newer Steam clients) to a folder, mount it with
+`--mount type=bind,source=<that folder>,target=/input/steam-art,readonly` and add
+`--steam-art /input/steam-art`. Without it the screen draws a banner of its own. The
+builder program does this by itself.
 
 ## Install
 
@@ -124,7 +154,7 @@ Everyone has to build their own.
 | --- | --- |
 | `not a game version this builder knows` | The file's hash is not one in `versions/`. Another game version needs a newer builder; a file that differs in any byte cannot work. |
 | `no longer supports` | The executable is from an older version. Update the game in Steam and use the new executable. |
-| `still with its DRM` | That is Steam's own `isaac-ng.exe`. The build needs the executable without the DRM (above). |
+| `still with its DRM` | That is Steam's own `isaac-ng.exe`. The build needs the executable without the DRM, or `--steamless` (above). |
 | `... is a folder, not a file` | The path in `EXE` does not exist, so Docker made an empty folder there. Fix the path and delete that folder. |
 | `does not look like the game's folder` | `GAME` has to be the folder containing `resources/` and `savedatapath.txt`. |
 | `The game folder is incomplete` | Let Steam verify the game's files, or check that all the expansions are installed. |

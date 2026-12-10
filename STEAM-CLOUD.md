@@ -84,6 +84,12 @@ a courtesy, not copy protection: the source is public and the check can be
 compiled out. What stands between a person and the game is that every NRO has to
 be built from that person's own copy ([BUILDING.md](BUILDING.md)).
 
+## Achievements
+
+Not synced. Whether they could be (two more CM messages over this same client, the
+save's achievement bytes, and what it risks) is studied in Spanish in
+[LOGROS-STEAM.md](LOGROS-STEAM.md): possible, with conditions, nothing built.
+
 ## Building without Steam
 
 ```sh

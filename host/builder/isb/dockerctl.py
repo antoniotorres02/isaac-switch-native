@@ -185,11 +185,13 @@ class Plan:
     game: Path
     work: Path | None        # a folder (Linux); None means the VOLUME (Windows)
     export: Path | None      # where the SD card folder is copied, when work is the volume
-    steam: bool = False
+    steam: bool = True
     fmt: str = "nsp"         # build_all.py --format: nsp (installer + payload) or nro
     threads: int | None = None
     jobs: int | None = None
     check_only: bool = False
+    steamless: Path | None = None   # the Steamless zip: game_exe is then Steam's own, with its DRM
+    steam_art: Path | None = None   # art.gather's folder: the launch screen's banner and logo
 
 
 def _mount_field(value: str) -> str:
@@ -214,8 +216,14 @@ def build_command(plan: Plan, platform: str | None = None, uid: tuple[int, int] 
         if uid is None:
             uid = (os.getuid(), os.getgid())
         cmd += ["-u", "%d:%d" % uid]
-    cmd += mount("bind", plan.game_exe, "/input/isaac-ng.unpacked.exe", readonly=True)
+    if plan.steamless is None:
+        cmd += mount("bind", plan.game_exe, "/input/isaac-ng.unpacked.exe", readonly=True)
+    else:
+        cmd += mount("bind", plan.game_exe, "/input/steam/isaac-ng.exe", readonly=True)
+        cmd += mount("bind", plan.steamless, "/input/steamless.zip", readonly=True)
     cmd += mount("bind", plan.game, "/game", readonly=True)
+    if plan.steam_art is not None:
+        cmd += mount("bind", plan.steam_art, "/input/steam-art", readonly=True)
     if plan.work is None:
         cmd += mount("volume", VOLUME, "/work")
     else:
@@ -225,8 +233,11 @@ def build_command(plan: Plan, platform: str | None = None, uid: tuple[int, int] 
     cmd += [plan.image, "--progress", "json"]
     if plan.export is not None:
         cmd += ["--export", "/export"]
-    if plan.steam:
-        cmd += ["--steam"]
+    if plan.steamless is not None:
+        cmd += ["--steamless", "/input/steamless.zip", "--exe", "/input/steam/isaac-ng.exe"]
+    cmd += ["--steam" if plan.steam else "--no-steam"]
+    if plan.steam_art is not None:
+        cmd += ["--steam-art", "/input/steam-art"]
     if plan.fmt != "nsp":
         cmd += ["--format", plan.fmt]
     if plan.threads:
@@ -290,7 +301,7 @@ def stop(exe: str) -> None:
 
 def remove_work(exe: str, work: Path | None) -> bool:
     """Deletes the work folder or volume. A folder is only deleted when it holds
-    what build_all.py makes (stamps/ or upstream/), or nothing at all."""
+    what build_all.py makes (stamps/, upstream/ or input/), or nothing at all."""
     if work is None:
         try:
             return _run([exe, "volume", "rm", "-f", VOLUME], timeout=120).returncode == 0
@@ -299,7 +310,7 @@ def remove_work(exe: str, work: Path | None) -> bool:
     if not work.exists():
         return True
     names = {p.name for p in work.iterdir()}
-    if names and not ({"stamps", "upstream"} & names):
+    if names and not ({"stamps", "upstream", "input"} & names):
         return False
     shutil.rmtree(work, ignore_errors=True)
     return not work.exists()

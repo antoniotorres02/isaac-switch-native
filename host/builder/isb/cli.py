@@ -3,6 +3,8 @@
     isaac-switch-builder                      opens the window
     isaac-switch-builder check  --exe FILE    runs every check
     isaac-switch-builder build  --exe FILE    checks, then builds (resumes on its own)
+    isaac-switch-builder build  --steamless   the same, removing the DRM from a copy of Steam's
+                                              isaac-ng.exe with Steamless (asks first)
     isaac-switch-builder copy-to-sd DEST      copies the result to the SD card
     isaac-switch-builder clean                deletes the work files
 """
@@ -12,7 +14,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import VERSION, checks, dockerctl, sdcard, steam, system, texts
+from . import VERSION, art, checks, dockerctl, sdcard, steam, steamless, system, texts
 from .checks import FAIL
 from .progress import Progress
 from .report import item_line
@@ -33,10 +35,48 @@ def drm_notice() -> None:
     say("=" * 72)
 
 
+def agree(question: str) -> bool:
+    try:
+        return input(question + t("yes_no")).strip().lower() in ("y", "s", "yes", "si", "sí")
+    except EOFError:
+        return False
+
+
+def get_steamless(args, game: steam.GameInstall | None) -> list:
+    """--steamless: the notice, the person's yes, and the download. Sets
+    args.steamless_zip and args.exe (Steam's own) or gives the items that say why not."""
+    args.steamless_zip = None
+    packed = args.exe or (game.path / "isaac-ng.exe" if game else None)
+    if packed is None or not packed.is_file():
+        return [checks.Item(FAIL, "steamless.no_exe", {"path": packed.parent if packed else "?"})]
+    say("=" * 72)
+    say(t("steamless.title"))
+    say(t("steamless.confirm", version=steamless.VERSION, page=steamless.PAGE, path=packed,
+          license=steamless.LICENSE, license_url=steamless.LICENSE_URL))
+    say("=" * 72)
+    if not (args.yes or agree(t("steamless.question"))):
+        return [checks.Item(FAIL, "steamless.declined")]
+    say(t("steamless.downloading"))
+    try:
+        args.steamless_zip = steamless.download(args.folder)
+    except ValueError as e:
+        return [checks.Item(FAIL, "steamless.bad", {"version": steamless.VERSION, "error": e})]
+    except OSError as e:
+        return [checks.Item(FAIL, "steamless.failed", {"error": e})]
+    args.exe = packed
+    return []
+
+
 def gather(args, with_exe: bool = True) -> tuple[list, steam.GameInstall | None, dockerctl.Status]:
     game = steam.describe_folder(args.game) if args.game else steam.find_game()
     items = checks.check_game(game)
-    if with_exe:
+    args.steamless_zip = None
+    if with_exe and getattr(args, "steamless", False):
+        problems = get_steamless(args, game)
+        items += problems
+        if not problems:
+            items += checks.check_exe(args.exe, steamless=args.steamless_zip)
+    elif with_exe:
         exe = args.exe
         if exe is None:
             say(t("exe.searching"))
@@ -111,6 +151,7 @@ def cmd_build(args) -> int:
         say(t("image.failed"))
         return 2
     plan = make_plan(args, st, ref, game)
+    plan.steam_art = art.gather(Path(args.folder), steam.steam_roots())
     progress = Progress(export=plan.export is not None, nsp=plan.fmt == "nsp")
     last = {"line": ""}
 
@@ -134,6 +175,8 @@ def cmd_build(args) -> int:
             say(t("page.build.problems"))
             for p in event.get("problems", []):
                 say("  - " + p)
+        elif kind == "unpacking":
+            say("▶ " + t("steamless.unpacking"))
         elif kind == "exporting":
             say("▶ " + t("stage.export"))
         elif kind == "failed":
@@ -169,7 +212,8 @@ def make_plan(args, st: dockerctl.Status, ref: str, game) -> dockerctl.Plan:
     return dockerctl.Plan(engine=st.engine, exe_path=st.exe, image=ref, game_exe=Path(args.exe).resolve(),
                           game=game.path.resolve(), work=system.work_folder(args.folder),
                           export=system.export_folder(args.folder), steam=args.steam,
-                          fmt=args.format, threads=args.threads, jobs=args.jobs)
+                          fmt=args.format, threads=args.threads, jobs=args.jobs,
+                          steamless=getattr(args, "steamless_zip", None))
 
 
 def cmd_copy(args) -> int:
@@ -235,14 +279,22 @@ def parser() -> argparse.ArgumentParser:
                        help="where the result goes (default: %(default)s)")
         p.add_argument("--image", help="the Docker image to use instead of the pinned one")
         if exe:
-            p.add_argument("--exe", type=Path, help="the executable without DRM (searched for when absent)")
+            p.add_argument("--exe", type=Path, help="the executable without DRM (searched for when absent); "
+                                                    "with --steamless, Steam's own (default: the game folder's)")
             p.add_argument("--game", type=Path, help="the game's folder (found through Steam when absent)")
+            p.add_argument("--steamless", action="store_true",
+                           help="remove the DRM from a copy of Steam's isaac-ng.exe with Steamless %s (%s), "
+                                "downloaded from GitHub after you accept a notice. Only for your own, legally "
+                                "bought game, at your own responsibility" % (steamless.VERSION, steamless.PAGE))
+            p.add_argument("-y", "--yes", action="store_true",
+                           help="with --steamless: accept the notice without asking")
 
     common(sub.add_parser("gui", help="open the window (the default)"))
     common(sub.add_parser("check", help="run every check and stop"))
     b = sub.add_parser("build", help="check, then build; run it again to resume")
     common(b)
-    b.add_argument("--steam", action="store_true", help="include Steam Cloud sync (read STEAM-CLOUD.md first)")
+    b.add_argument("--steam", action=argparse.BooleanOptionalAction, default=True,
+                   help="Steam Cloud sync on the console, on by default; --no-steam leaves it out (STEAM-CLOUD.md)")
     b.add_argument("--format", choices=("nsp", "nro"), default="nsp",
                    help="nsp: an installer that puts the game on the HOME menu (default); nro: the homebrew NRO")
     b.add_argument("--threads", type=int)

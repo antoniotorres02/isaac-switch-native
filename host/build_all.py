@@ -6,7 +6,7 @@ docker/Dockerfile (see GUIDE.md). Everything is checked before anything slow
 starts, finished stages are remembered in <work>/stamps so a run that was cut
 short carries on where it stopped, and each stage keeps its log in <work>/logs.
 
-    build_all.py [--steam] [--format nsp|nro] [--check-only] [--progress json] [--export DIR]
+    build_all.py [--no-steam] [--format nsp|nro] [--check-only] [--progress json] [--export DIR]
 
 --format nsp (the default) prepares an install: the installer NRO and the game
 as a payload it installs as a title on the HOME menu (installer/). --format nro
@@ -30,11 +30,14 @@ import signal
 import subprocess
 import sys
 import time
+import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 GAME_ICON = HERE / "icons" / "game.jpg"   # HOME menu / hbmenu icon (256x256 JPEG)
 sys.path.insert(0, str(HERE))
+import launcher_art  # noqa: E402
+import steamless_unpack  # noqa: E402
 import versions  # noqa: E402
 
 UPSTREAM_INFO = json.loads((HERE / "upstream.json").read_text(encoding="utf-8"))
@@ -116,7 +119,7 @@ def identify_exe(exe: Path, root: Path | None = None) -> tuple[list[str], "versi
     v = versions.by_steam_exe_sha256(got, root)
     if v:
         return ["This is Steam's original executable of v%s, still with its DRM. The build needs it without "
-                "the DRM (see \"The executable\" in GUIDE.md)." % v.name], None
+                "the DRM, or --steamless (see \"The executable\" in GUIDE.md)." % v.name], None
     return ["This executable is not a game version this builder knows (sha256 %s). It supports %s. "
             "If Steam updated the game, a newer builder is needed." % (got, names)], None
 
@@ -187,7 +190,8 @@ class Stage:
 
 def emit_json(out, event: str, **fields) -> None:
     """One line of the machine-readable progress. The events: problems (list of
-    texts, then exit 2), checked, stage (number, total, name, title, state
+    texts, then exit 2), unpacking (tool: Steamless is removing the DRM, before
+    the checks), checked, stage (number, total, name, title, state
     "skipped" | "running" | "done", seconds), log (the stage log's last line, at
     most every LOG_EVERY seconds), failed (message, log, tail), exporting,
     exported (path, files), stopped, done (seconds, nro_sha256, sd_card, format)."""
@@ -326,6 +330,7 @@ def duration(seconds: float) -> str:
 
 
 def build_stages(args, up: Path, out: Path) -> list[Stage]:
+    art = getattr(args, "launcher_art", None)   # launcher_art.py's output, when there is Steam art
     lift = up / "output" / "recomp" / "lift"
     jobs = args.jobs or default_jobs()
     lift_jobs = args.jobs or default_jobs(LIFT_JOB_MEMORY)
@@ -393,7 +398,7 @@ def build_stages(args, up: Path, out: Path) -> list[Stage]:
     def nro(r: Runner) -> None:
         cmd = ["python", HERE / "build_native.py", "--profile", "switch", "--upstream", up,
                "--out", out / "browsing-native", "--jobs", jobs]
-        r.sh(cmd + ([] if args.steam else ["--no-steam"]))
+        r.sh(cmd + ([] if args.steam else ["--no-steam"]) + (["--launcher-art", art] if art else []))
 
     def nsp(r: Runner) -> None:
         variant = nro_path(out, args.steam).parent
@@ -402,7 +407,8 @@ def build_stages(args, up: Path, out: Path) -> list[Stage]:
         r.sh(["python", HERE / "installer" / "payload.py", "--elf", variant / "isaac-repentance-ns1-recomp.elf",
               "--segs", romfs / "isaac.segs.bin", "--index", romfs / "instance_index.json",
               "--bundle", up / ".scratch" / "game-bundle", "--bench", romfs / "isaac-bench",
-              "--out", payload_dir(out), *(["--icon", GAME_ICON] if GAME_ICON.exists() else [])])
+              "--out", payload_dir(out), *(["--icon", GAME_ICON] if GAME_ICON.exists() else []),
+              *(["--launcher-art", art] if art else [])])
 
     def sd_card(r: Runner) -> None:
         if args.format == "nsp":
@@ -474,18 +480,30 @@ def make_sd_card(index: Path, bundle: Path, nro: Path, sd: Path) -> int:
 
 # ---- main ------------------------------------------------------------------------
 
+DEFAULT_EXE = Path("/input/isaac-ng.unpacked.exe")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--exe", type=Path, default=Path("/input/isaac-ng.unpacked.exe"))
+    ap.add_argument("--exe", type=Path, default=DEFAULT_EXE,
+                    help="the executable without the DRM; with --steamless, Steam's own (default: the game folder's)")
     ap.add_argument("--game", type=Path, default=Path("/game"))
     ap.add_argument("--work", type=Path, default=Path("/work"))
     ap.add_argument("--upstream-src", type=Path, default=Path("/opt/isaac/upstream"),
                     help="the prepared upstream checkout, copied into <work> at the first run")
-    ap.add_argument("--steam", action="store_true",
-                    help="include the Steam sign-in and Cloud sync (an unofficial client: read STEAM-CLOUD.md first)")
+    ap.add_argument("--steam", action=argparse.BooleanOptionalAction, default=True,
+                    help="the Steam sign-in and Cloud sync, on by default (an unofficial client: read "
+                         "STEAM-CLOUD.md); --no-steam leaves all of it out")
+    ap.add_argument("--steam-art", type=Path, metavar="DIR",
+                    help="your Steam library art for the game (library_hero.jpg, logo.png from Steam's "
+                         "appcache/librarycache/250900): the launch screen's banner and logo")
     ap.add_argument("--format", choices=("nsp", "nro"), default="nsp",
                     help="nsp: an installer and the game as a title for the HOME menu (default); "
                          "nro: the homebrew NRO with the game's files on the SD card")
+    ap.add_argument("--steamless", type=Path, metavar="ZIP",
+                    help="the Steamless %s release zip (%s), downloaded by you: removes the DRM from a copy of "
+                         "Steam's isaac-ng.exe into <work>/input. Only for your own, legally bought game"
+                         % (steamless_unpack.VERSION, steamless_unpack.PAGE))
     ap.add_argument("--check-only", action="store_true", help="run the checks and stop")
     ap.add_argument("--threads", type=int, help=argparse.SUPPRESS)   # Ghidra's, before version 2: ignored
     ap.add_argument("--jobs", type=int, help="parallel jobs (default: all CPUs but one, as memory allows)")
@@ -500,8 +518,23 @@ def main(argv=None) -> int:
         if not json_mode:
             print(text, flush=True)
 
+    unpack_problems = []
+    if args.steamless:
+        # Steamless was downloaded and mounted by the person running the build;
+        # --exe is Steam's own executable (by default the game folder's).
+        packed = args.exe if args.exe != DEFAULT_EXE else args.game / "isaac-ng.exe"
+        args.exe = args.work / "input" / "isaac-ng.unpacked.exe"
+        tell("Removing the DRM from a copy of %s with Steamless %s (atom0s, %s)..."
+             % (packed, steamless_unpack.VERSION, steamless_unpack.LICENSE))
+        if json_mode:
+            emit_json(sys.stdout, "unpacking", tool="Steamless " + steamless_unpack.VERSION)
+        try:
+            steamless_unpack.unpack(args.steamless, packed, args.exe,
+                                    log=lambda line: None if json_mode else print("  " + line, flush=True))
+        except (steamless_unpack.UnpackFailed, OSError, subprocess.SubprocessError, zipfile.BadZipFile) as e:
+            unpack_problems.append("Steamless: %s" % e)
     tell("Checking your files (this reads the executable once)...")
-    problems, args.version = identify_exe(args.exe)
+    problems, args.version = identify_exe(args.exe) if not unpack_problems else (unpack_problems, None)
     problems += check_game(args.game)
     started_before = (args.work / "upstream" / "output").is_dir()
     problems += check_work(args.work, MIN_FREE_DISK // 2 if started_before else MIN_FREE_DISK, memory_limit())
@@ -527,10 +560,28 @@ def main(argv=None) -> int:
 
     up, out = args.work / "upstream", args.work / "out"
     options = "steam" if args.steam else "no-steam"
+    # The launch screen's banner and logo, from the player's own Steam library art.
+    art, art_note = None, ""
+    if args.steam_art:
+        found = [args.steam_art / n for n in (launcher_art.HERO_NAME, launcher_art.LOGO_NAME)
+                 if (args.steam_art / n).is_file()]
+        if found:
+            art = out / "launcher-art"
+            if art.exists():
+                shutil.rmtree(art)
+            made = launcher_art.convert(args.steam_art, art)
+            digest = hashlib.sha256(b"".join(f.read_bytes() for f in found)).hexdigest()[:12]
+            options += " art-" + digest
+            art_note = "Launch screen art: %s" % ", ".join(made)
+        else:
+            art_note = "No Steam library art in %s: the launch screen draws its own banner" % args.steam_art
     patches = hashlib.sha256(b"".join(f.read_bytes() for f in sorted((HERE / "upstream-patches").glob("*.patch"))))
     runner = Runner(args.work, "%s %s %s" % (args.version.pe_sha256, args.version.fingerprint(),
                                              patches.hexdigest()[:16]), options,
                     json_mode=json_mode, fmt=args.format)
+    args.launcher_art = art
+    if art_note:
+        runner.say(art_note)
     started = time.monotonic()
     signal.signal(signal.SIGTERM, on_sigterm)
     try:

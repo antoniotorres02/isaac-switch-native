@@ -12,7 +12,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "host/builder"))
 
-from isb import checks, dockerctl, progress, sdcard, steam, system, texts  # noqa: E402
+from isb import art, checks, dockerctl, progress, sdcard, steam, steamless, system, texts  # noqa: E402
+import steamless_unpack as su  # noqa: E402
 from isb.checks import FAIL, OK, WARN  # noqa: E402
 
 MANIFEST = '''"AppState"
@@ -137,6 +138,10 @@ def test_exe(tmp: Path) -> None:
         seen = []
         assert checks.classify_exe(right, seen.append)[0] == "ok" and seen[-1] == 1.0
         assert checks.check_exe(original)[0].key == "exe.original"
+        assert "steamless" in checks.check_exe(original)[0].fixes, "offered, never done unasked"
+        chosen = checks.check_exe(original, steamless=tmp / "s.zip")[0]
+        assert chosen.state == OK and chosen.key == "exe.steamless", chosen
+        assert checks.check_exe(right, steamless=tmp / "s.zip")[0].key == "exe.ok", "an unpacked file wins"
         assert checks.check_exe(tmp / "x.py")[0].key == "exe.missing"
         assert checks.check_exe(tmp)[0].key == "exe.folder"
         (tmp / "x.bin").write_bytes(b"Z" * 64)
@@ -185,11 +190,19 @@ def test_command_linux(tmp: Path) -> None:
     assert m[1].endswith("target=/game,readonly") and "The Binding of Isaac Rebirth" in m[1]
     assert m[2] == "type=bind,source=%s,target=/work" % Path("/srv/u/IsaacSwitchBuild/work")
     tail = cmd[cmd.index("img@sha256:abc"):]
-    assert tail == ["img@sha256:abc", "--progress", "json"], tail
-    cmd = dockerctl.build_command(plan(steam=True, jobs=3), "linux", (5, 6))
-    assert cmd[-3:] == ["--steam", "--jobs", "3"]
+    assert tail == ["img@sha256:abc", "--progress", "json", "--steam"], tail
+    cmd = dockerctl.build_command(plan(steam=False, jobs=3), "linux", (5, 6))
+    assert cmd[-3:] == ["--no-steam", "--jobs", "3"]
     cmd = dockerctl.build_command(plan(fmt="nro"), "linux", (5, 6))
     assert cmd[-2:] == ["--format", "nro"], "nsp is build_all.py's default and is not passed"
+    zip_ = Path("/srv/u/IsaacSwitchBuild/steamless/S.zip")
+    cmd = dockerctl.build_command(plan(steamless=zip_), "linux", (5, 6))
+    m = mounts(cmd)
+    assert m[0] == "type=bind,source=%s,target=/input/steam/isaac-ng.exe,readonly" % Path("/srv/u/My Files/isaac.exe"), m
+    assert m[1] == "type=bind,source=%s,target=/input/steamless.zip,readonly" % zip_, m
+    assert not any("isaac-ng.unpacked.exe" in x for x in m)
+    tail = cmd[cmd.index("img@sha256:abc"):]
+    assert tail[3:] == ["--steamless", "/input/steamless.zip", "--exe", "/input/steam/isaac-ng.exe", "--steam"], tail
 
 
 def test_command_windows(tmp: Path) -> None:
@@ -201,7 +214,7 @@ def test_command_windows(tmp: Path) -> None:
     assert m[1].startswith('type=bind,"source=%s",target=/game' % Path("D:/SteamLibrary,2/Isaac")), m[1]
     assert m[2] == "type=volume,source=%s,target=/work" % dockerctl.VOLUME
     assert m[3].endswith("target=/export")
-    assert cmd[-4:] == ["--progress", "json", "--export", "/export"]
+    assert cmd[-5:] == ["--progress", "json", "--export", "/export", "--steam"]
     pod = dockerctl.build_command(plan(engine="podman", exe_path="podman"), "linux", (1, 1))
     assert "--userns=keep-id" in pod and "-u" not in pod
 
@@ -387,14 +400,121 @@ def test_cli_check(tmp: Path) -> None:
         sys.stdout = stdout
     said = out.getvalue()
     assert rc == 2 and "DRM" in said and checks.PE_SHA256 in said, said
-    assert "✘ Choose the executable without DRM." in said, said
+    assert "✘ Choose the executable without DRM, or remove the DRM from a copy with Steamless." in said, said
+
+    # --steamless asks first; with no yes (stdin at its end) nothing is downloaded.
+    (game / "isaac-ng.exe").write_bytes(b"packed")
+    out = io.StringIO()
+    stdout, sys.stdout = sys.stdout, out
+    stdin, sys.stdin = sys.stdin, io.StringIO("")
+    try:
+        rc = cli.main(["--lang", "en", "check", "--steamless", "--game", str(game), "--folder", str(tmp / "out")])
+    finally:
+        sys.stdout, sys.stdin = stdout, stdin
+    said = out.getvalue()
+    assert rc == 2 and "github.com/atom0s/Steamless" in said and "CC BY-NC-ND 4.0" in said, said
+    assert "✘ Steamless is not used." in said, said
+    assert not (tmp / "out" / "steamless").exists(), "declined: no download"
+
+
+class FakeResponse(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.close()
+
+
+def test_steamless_download(tmp: Path) -> None:
+    good = b"steamless release bytes"
+    asked = []
+
+    def opener(req, timeout):
+        asked.append(req.full_url)
+        return FakeResponse(good)
+
+    try:
+        steamless.download(tmp, opener=opener)
+        raise AssertionError("a zip with the wrong hash was accepted")
+    except ValueError:
+        pass
+    assert asked == [su.URL] and not list((tmp / "steamless").iterdir()), "nothing kept"
+    saved = su.ZIP_SHA256
+    su.ZIP_SHA256 = hashlib.sha256(good).hexdigest()
+    try:
+        seen = []
+        got = steamless.download(tmp, seen.append, opener=opener)
+        assert got == steamless.zip_path(tmp) and got.read_bytes() == good and seen[-1] > 0
+        assert steamless.ready(tmp) == got
+        steamless.download(tmp, opener=lambda *a, **k: 1 / 0)    # already there: no second download
+        assert su.check_zip(got) is None
+    finally:
+        su.ZIP_SHA256 = saved
+    assert "is not Steamless" in su.check_zip(got)
+
+
+def tiny_pe(names_and_data) -> bytes:
+    """A PE header and section table: enough for steamless_unpack.sections()."""
+    count = len(names_and_data)
+    head = bytearray(0x200)
+    head[0:2] = b"MZ"
+    head[0x3C:0x40] = (0x80).to_bytes(4, "little")
+    head[0x80:0x84] = b"PE\0\0"
+    head[0x86:0x88] = count.to_bytes(2, "little")
+    head[0x94:0x96] = (0xE0).to_bytes(2, "little")
+    table = 0x80 + 24 + 0xE0
+    body = bytearray()
+    for i, (name, va, data) in enumerate(names_and_data):
+        at = table + 40 * i
+        head[at:at + 8] = name.ljust(8, b"\0")
+        head[at + 12:at + 24] = (va.to_bytes(4, "little") + len(data).to_bytes(4, "little")
+                                 + (0x200 + len(body)).to_bytes(4, "little"))
+        body += data
+    return bytes(head + body)
+
+
+def test_steamless_canonical(tmp: Path) -> None:
+    packed = tiny_pe([(b".text", 0x1000, b"T" * 32), (b".rdata", 0x2000, b"R" * 16), (b".bind", 0x3000, b"B" * 48)])
+    unpacked = tiny_pe([(b".tex\x01", 0x1000, b"T" * 32), (b".rdatZ", 0x2000, b"R" * 16)])
+    fixed = su.canonical(packed, unpacked)
+    assert fixed == tiny_pe([(b".text", 0x1000, b"T" * 32), (b".rdata", 0x2000, b"R" * 16)])
+    for bad in (tiny_pe([(b".text", 0x1000, b"X" * 32)]), tiny_pe([(b".new", 0x9000, b"T" * 32)]), b"MZ" + b"\0" * 8):
+        try:
+            su.canonical(packed, bad)
+            raise AssertionError("accepted a changed section")
+        except su.UnpackFailed:
+            pass
+
+
+def test_art(tmp: Path) -> None:
+    root = tmp / "Steam"
+    cache = root / "appcache/librarycache/250900"
+    (cache / "abc123").mkdir(parents=True)
+    (cache / "abc123/library_hero.jpg").write_bytes(b"hero")       # newer clients: a hashed subfolder
+    asked = []
+
+    def opener(url, timeout):
+        asked.append(url)
+        if url.endswith("logo.png"):
+            return FakeResponse(b"logo")
+        raise OSError("offline")
+
+    out = art.gather(tmp / "build", [root], opener=opener)
+    assert out == tmp / "build/steam-art"
+    assert (out / "library_hero.jpg").read_bytes() == b"hero", "from Steam's cache"
+    assert (out / "logo.png").read_bytes() == b"logo", "from the CDN"
+    assert asked == [art.CDN % ("250900", "logo.png")], asked
+    assert art.gather(tmp / "empty", [], opener=lambda u, timeout: (_ for _ in ()).throw(OSError())) is None
+    cmd = dockerctl.build_command(plan(steam_art=out), "linux", (5, 6))
+    assert "type=bind,source=%s,target=/input/steam-art,readonly" % out in mounts(cmd)
+    assert cmd[-2:] == ["--steam-art", "/input/steam-art"], cmd[-4:]
 
 
 def main() -> int:
     tests = [test_vdf, test_find_game, test_check_game, test_exe, test_command_linux, test_command_windows,
              test_events, test_image_ref, test_remove_work, test_progress, test_sdcard, test_redact, test_docker_fixes,
              test_texts,
-             test_cli_check]
+             test_cli_check, test_steamless_download, test_steamless_canonical, test_art]
     for test in tests:
         with tempfile.TemporaryDirectory() as d:
             test(Path(d).resolve())     # Windows hands out 8.3 names such as RUNNER~1

@@ -26,6 +26,7 @@ def pyinstaller(name: str, out: Path, windowed: bool) -> Path:
     with tempfile.TemporaryDirectory() as tmp:
         cmd = [sys.executable, "-m", "PyInstaller", "--onefile", "--clean", "--noconfirm", "--name", name,
                "--paths", str(HOST), "--hidden-import", "build_all", "--hidden-import", "versions",
+               "--hidden-import", "steamless_unpack",
                "--add-data", "%s%s." % (HOST / "upstream.json", os.pathsep),
                # Only version.json: the overlay and the function list are used inside the image.
                *[arg for v in sorted((HOST / "versions").glob("*/version.json"))

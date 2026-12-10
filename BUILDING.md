@@ -46,10 +46,13 @@ SHA256 has to be the `pe.sha256` of a supported version in `versions/` (for
 v1.9.7.20, `b29ce1c1929fa263e492ed4131416f43253b71428693c59bb52926785fd79ace`).
 A different file will not work.
 
-**This project does not include, link to or describe any tool or method for
-removing the game's copy protection, and it contains no game code or data.**
-Whether and how you obtain that image from your own copy is your decision and
-your responsibility under the law that applies to you; check it first.
+**This project contains no game code or data, and no tool for removing the
+game's copy protection.** Whether and how you obtain that image from your own copy
+is your decision and your responsibility under the law that applies to you; check
+it first. If you choose to, `build_all.py --steamless` runs
+[Steamless](https://github.com/atom0s/Steamless) (a third-party tool by atom0s,
+CC BY-NC-ND 4.0, that you download yourself) on a copy of Steam's `isaac-ng.exe`;
+see "The executable" in [GUIDE.md](GUIDE.md).
 
 ```sh
 sha256sum /path/to/isaac-ng.unpacked.exe   # v1.9.7.20: b29ce1c1929f…

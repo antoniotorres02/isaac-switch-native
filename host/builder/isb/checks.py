@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import build_all
+import steamless_unpack as su
 import versions
 
 from . import steam
@@ -112,12 +113,16 @@ def classify_exe(path: Path | None, progress=None) -> tuple[str, str | None]:
     return "other", digest
 
 
-def check_exe(path: Path | None, progress=None) -> list[Item]:
+def check_exe(path: Path | None, progress=None, steamless: Path | None = None) -> list[Item]:
+    """steamless: the downloaded Steamless zip, when its user chose it; then Steam's
+    own executable is what the build wants (build_all.py --steamless)."""
     kind, digest = classify_exe(path, progress)
     if kind == "ok":
         return [Item(OK, "exe.ok", {"path": path})]
     if kind == "original":
-        return [Item(FAIL, "exe.original", {"path": path}, fix="choose_exe")]
+        if steamless is not None:
+            return [Item(OK, "exe.steamless", {"path": path, "version": su.VERSION})]
+        return [Item(FAIL, "exe.original", {"path": path}, fix=("steamless", "choose_exe"))]
     if kind == "retired":
         old = versions.by_pe_sha256(digest)
         return [Item(FAIL, "exe.retired", {"path": path, "got": old.name, "version": VERSION.name},
@@ -127,7 +132,7 @@ def check_exe(path: Path | None, progress=None) -> list[Item]:
                                          "version": VERSION.name}, fix="choose_exe")]
     if kind == "folder":
         return [Item(FAIL, "exe.folder", {"path": path}, fix="choose_exe")]
-    return [Item(FAIL, "exe.missing", fix="choose_exe")]
+    return [Item(FAIL, "exe.missing", fix=("steamless", "choose_exe"))]
 
 
 def exe_search_dirs(game: Path | None = None) -> list[Path]:

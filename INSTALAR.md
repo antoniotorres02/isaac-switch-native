@@ -8,7 +8,9 @@ botones.
 
 ## Míralo primero
 
-Dos vídeos cortos enseñan cada clic, con rótulos y sin voz:
+Dos vídeos cortos enseñan cada clic, con rótulos y sin voz. Son de la versión
+0.2.5: la ventana ahora se ve distinta y además puede quitar el DRM con
+Steamless (paso 2, más abajo).
 
 | | Español | English |
 | --- | --- | --- |
@@ -19,8 +21,12 @@ Dos vídeos cortos enseñan cada clic, con rótulos y sin voz:
 
 1. **The Binding of Isaac: Rebirth** en Steam con **todas las expansiones**
    (Afterbirth, Afterbirth+, Repentance y Repentance+), instalado y actualizado.
-2. **El ejecutable del juego sin el DRM de Steam.** El programa lo comprueba, pero
-   **no quita el DRM ni explica cómo hacerlo**. Es decisión y responsabilidad tuya.
+2. **El ejecutable del juego sin el DRM de Steam.** Si no lo tienes, el programa
+   puede sacarlo de una copia de tu `isaac-ng.exe` con
+   [Steamless](https://github.com/atom0s/Steamless), una herramienta de terceros (de
+   atom0s, licencia CC BY-NC-ND 4.0) que sólo descarga si tú lo pides y aceptas el
+   aviso. Quitar el DRM es decisión y responsabilidad tuya: hazlo sólo con tu propia
+   copia comprada y comprueba antes que la ley que te aplica lo permite.
 3. Una **Switch con Atmosphère y sigpatches** (homebrew). Cómo prepararla no se
    explica aquí.
 4. Un **PC con Windows 10/11 o Linux**, 8 GB de RAM y 10 GB libres.
@@ -43,7 +49,10 @@ y, en **Assets**, descarga:
 **Siguiente**. Sale en español si tu sistema está en español.
 
 1. **El juego**: encuentra Isaac en Steam él solo.
-2. **El ejecutable sin DRM**: pulsa **Buscar automáticamente**.
+2. **El ejecutable sin DRM**: pulsa **Buscar automáticamente**. Si no lo tienes,
+   pulsa **Quitar el DRM con Steamless…**, lee el aviso y, si estás de acuerdo, marca
+   sus tres casillas y pulsa **Acepto**: descarga Steamless (unos 600 KB) y, al empezar el build, lo aplica a una copia del
+   `isaac-ng.exe` de Steam. Tu carpeta de Steam no se toca.
 3. **Docker** (sólo la primera vez): el programa usa Docker para construir.
    - Windows: pulsa **Instalar Docker Desktop**, después **Instalar WSL** si lo
      pide, y **Reiniciar Windows** una vez. Luego vuelve a abrir el programa.

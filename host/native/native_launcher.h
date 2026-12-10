@@ -17,6 +17,9 @@
 
 #define ISAAC_LAUNCHER_W 1280
 #define ISAAC_LAUNCHER_H 720
+#define ISAAC_LAUNCHER_HERO_H 300       /* launcher_art.py cuts the banner to this */
+#define ISAAC_LAUNCHER_LOGO_MAX_W 600
+#define ISAAC_LAUNCHER_LOGO_MAX_H 150
 
 /* Where the sync stands. */
 enum {
@@ -86,11 +89,18 @@ typedef struct {
     int files;                          /* ISAAC_FILES_* */
     char files_summary[32];             /* "22 of 22 found", "4 missing" */
     char files_detail[192];             /* which ones, and what to do */
+    int files_found, files_total;       /* whole files, files listed: 0, 0 unchecked */
+    char last_played[32];               /* "Today", "Dec 8": the newest save; "" none */
     float t;                            /* seconds, for the animations */
 } isaac_launcher_view;
 
 /* The font (a TTF/OTF in memory, kept alive by the caller). 0 when usable. */
 int isaac_launcher_set_font(const void *data, size_t size);
+
+/* The player's library banner and logo, from launcher_art.py (hero.rgba,
+ * hero-blur.rgba, logo.rgba in `dir`). Returns how many were read; without
+ * them the banner is drawn. */
+int isaac_launcher_load_art(const char *dir);
 
 /* Draws the whole screen. `stride` is in pixels. */
 void isaac_launcher_draw(uint32_t *pixels, int stride, const isaac_launcher_view *view);

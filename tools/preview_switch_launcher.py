@@ -6,7 +6,10 @@ each state the console can show is written to build/launcher-preview/*.png.
 The console draws with its shared system font; the preview uses a TTF from
 the PC (--font), so letter shapes and widths differ slightly.
 
-    python3 tools/preview_switch_launcher.py [--font /path/to/font.ttf]
+    python3 tools/preview_switch_launcher.py [--font /path/to/font.ttf] [--art DIR]
+
+With --art (launcher_art.py's output from the Steam library art) the banner
+and logo are the player's; build/launcher-art is used when it exists.
 """
 import argparse
 import subprocess
@@ -16,6 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = ROOT / "host/native"
 OUT = ROOT / "build/launcher-preview"
+ART = ROOT / "build/launcher-art"
 FONTS = ["/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
          "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]
 
@@ -28,9 +32,9 @@ HARNESS = r'''
 
 static uint32_t px[ISAAC_LAUNCHER_W * ISAAC_LAUNCHER_H];
 
-#define GOOD_FILES(v) do { (v).files = ISAAC_FILES_OK; \
+#define GOOD_FILES(v) do { (v).files = ISAAC_FILES_OK; (v).files_found = (v).files_total = 22; \
     snprintf((v).files_summary, sizeof (v).files_summary, "22 of 22 found"); } while (0)
-#define BAD_FILES(v) do { (v).files = ISAAC_FILES_BAD; \
+#define BAD_FILES(v) do { (v).files = ISAAC_FILES_BAD; (v).files_found = 18; (v).files_total = 22; \
     snprintf((v).files_summary, sizeof (v).files_summary, "4 of 22 missing"); \
     snprintf((v).files_detail, sizeof (v).files_detail, "music.a, sfx.a and 2 more. " \
              "Copy them from your PC install to sdmc:/switch/isaac-recomp/guest."); } while (0)
@@ -41,8 +45,14 @@ static void base(isaac_launcher_view *v) {
     snprintf(v->account, sizeof v->account, "Steam \xc2\xb7 \xe2\x80\xa6" "1234567");
     v->t = 0.35f;
     v->files = ISAAC_FILES_OK;
+    v->files_found = v->files_total = 22;
     snprintf(v->files_summary, sizeof v->files_summary, "22 of 22 found");
+    snprintf(v->last_played, sizeof v->last_played, "Today");
 }
+
+#ifdef ISAAC_NO_STEAM
+const char *isaac_switch_game_files_label(void) { return "sdmc:/switch/isaac-recomp/guest"; }
+#endif
 
 static void ok_through(isaac_launcher_view *v, int last) {
     static const char *detail[] = { "steamid \xe2\x80\xa6" "1234567", "2026-10-27 22:41",
@@ -107,7 +117,7 @@ static int states(const char *dir) {
 #endif
 
 int main(int argc, char **argv) {
-    if (argc != 3) return 2;
+    if (argc != 3 && argc != 4) return 2;
     FILE *f = fopen(argv[1], "rb");
     if (!f) return 2;
     fseek(f, 0, SEEK_END);
@@ -117,6 +127,7 @@ int main(int argc, char **argv) {
     if (fread(font, 1, (size_t)n, f) != (size_t)n) return 2;
     fclose(f);
     if (isaac_launcher_set_font(font, (size_t)n)) return 3;
+    if (argc == 4) fprintf(stderr, "art: %d pictures\n", isaac_launcher_load_art(argv[3]));
 #ifdef ISAAC_NO_STEAM
     return states(argv[2]);
 #else
@@ -293,6 +304,9 @@ int main(int argc, char **argv) {
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--font", default=next((f for f in FONTS if Path(f).exists()), None))
+    ap.add_argument("--art", type=Path, default=ART if ART.is_dir() else None,
+                    help="launcher_art.py's output (default build/launcher-art when it exists); "
+                         "without it the drawn banner")
     args = ap.parse_args()
     if not args.font:
         sys.exit("no font found: pass --font")
@@ -311,7 +325,8 @@ def main() -> int:
                 (OUT / "preview-nosteam", [str(src), str(NATIVE / "native_launcher.c")], ["-DISAAC_NO_STEAM=1"]))
     for binary, sources, defines in variants:
         subprocess.run(flags + defines + sources + ["-o", str(binary)] + ft + ["-lm"], check=True)
-        r = subprocess.run([str(binary), args.font, str(OUT)], capture_output=True, text=True)
+        r = subprocess.run([str(binary), args.font, str(OUT)] + ([str(args.art)] if args.art else []),
+                           capture_output=True, text=True)
         if r.returncode:
             sys.exit("preview failed (%d)\n%s" % (r.returncode, r.stderr))
         for name in r.stdout.split():

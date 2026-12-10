@@ -1,8 +1,11 @@
 /* The launch screen. See native_launcher.h.
  *
- * Laid out like a game page of the Steam library: a hero banner with the
- * title, a play bar (the green Play button and the cloud status beside it),
- * then the sync steps and the six save files, and a footer with the buttons.
+ * Laid out like a game page of the Steam library, measured on it: the
+ * player's own library banner and logo (launcher_art.py, from their Steam
+ * cache), the play bar (the green Play button, cloud status, last played,
+ * saves and game files), the strip under it, a blue-headed panel with the
+ * sync steps, the save slots and game files on the right, and a footer with
+ * the buttons.
  * A conflict opens a dialog over all of it, as Steam's own cloud conflict
  * does. Everything is drawn here, shapes by coverage and text through
  * FreeType; the banner and the page background are drawn once and copied.
@@ -24,26 +27,50 @@
 #define W ISAAC_LAUNCHER_W
 #define H ISAAC_LAUNCHER_H
 
-/* Steam's palette. */
-#define C_NAV        0x171a21
-#define C_PAGE_TOP   0x1b2838
-#define C_PAGE_BOT   0x121a24
+/* Steam's library palette, measured on its game page. */
+#define C_NAV        0x171d25   /* the footer */
+#define C_PAGE_TOP   0x272a31
+#define C_PAGE_BOT   0x1e1f23
 #define C_TEXT       0xdcdedf
-#define C_TEXT2      0xa7b0b8
+#define C_TEXT2      0x9aa0a6
 #define C_DIM        0x6f7a85
+#define C_LABEL      0xc5c8cc   /* the play bar's labels: brighter than their values */
+#define C_VALUE      0x8b929a
 #define C_ACCENT     0x66c0f4
 #define C_BLUE       0x1a9fff
-#define C_GREEN_L    0x75b022
-#define C_GREEN_R    0x588a1b
-#define C_OK         0x8bc53f
+#define C_GREEN_L    0x4fc82f   /* the Play button, left to right */
+#define C_GREEN_R    0x19b14e
+#define C_OK         0x6dbf3a
 #define C_WARN       0xe8b33a
 #define C_BAD        0xe0574a
 #define C_PANEL      0x000000
+#define C_BTN        0x3d4450   /* a plain button */
+#define C_BTN_BLUE   0x3793e9   /* the default button */
+#define C_ICON_BTN   0x363a41
+#define C_STRIP      0x2c2f36   /* the strip under the play bar */
+#define C_NOTE_TOP   0x262931   /* a notice: blue edge, grey body */
+#define C_NOTE_BOT   0x2d333d
+#define C_NOTE_EDGE  0x1f5681
+#define C_FEAT_HEAD  0x135787   /* a panel with a blue head, as Steam's Featured */
+#define C_FEAT_TOP   0x252c35
+#define C_FEAT_BOT   0x2a333c
+#define C_SIDE_TOP   0x262930   /* the right column's panels */
+#define C_SIDE_BOT   0x30353f
+#define C_SIDE_HEAD  0x94a1a6
+#define C_METER_BG   0x060a0e
+#define C_METER      0x2d73ff
 
-#define HERO_BOTTOM 328
-#define BAR_TOP     328
-#define BAR_H       88
+#define HERO_H      ISAAC_LAUNCHER_HERO_H
+#define BAR_TOP     HERO_H
+#define BAR_H       70
+#define STRIP_TOP   (BAR_TOP + BAR_H + 8)
+#define STRIP_H     30
+#define BODY_TOP    (STRIP_TOP + STRIP_H + 12)
 #define FOOT_TOP    680
+#define LEFT_X      20
+#define RIGHT_X     864
+#define RIGHT_W     (W - 20 - RIGHT_X)
+#define LEFT_W      (RIGHT_X - 20 - LEFT_X)
 
 static uint32_t *g_px;
 static int g_stride;
@@ -356,9 +383,65 @@ static int pad_button(int x, int cy, const char *letter) {
     return 24;
 }
 
-/* ---- the background, drawn once ----------------------------------------------- */
+/* ---- the player's library art ----------------------------------------------- */
+/* launcher_art.py writes it at build time from the player's own Steam library
+ * cache: "ILA1", width and height (u32 LE), RGBA rows. Without it the banner is
+ * drawn instead. */
 
-static uint32_t *g_bg;
+typedef struct {
+    int w, h;
+    uint8_t *rgba;
+} picture;
+
+static picture g_hero, g_hero_blur, g_logo;
+static uint32_t *g_bg;              /* the page without its state, drawn once */
+
+static void picture_free(picture *p) {
+    free(p->rgba);
+    *p = (picture){ 0 };
+}
+
+static int picture_load(picture *p, const char *dir, const char *name, int max_w, int max_h) {
+    char path[512];
+    snprintf(path, sizeof path, "%s/%s", dir, name);
+    picture_free(p);
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    unsigned char hdr[12];
+    int ok = 0;
+    if (fread(hdr, 1, sizeof hdr, f) == sizeof hdr && !memcmp(hdr, "ILA1", 4)) {
+        uint32_t w = hdr[4] | hdr[5] << 8 | hdr[6] << 16 | (uint32_t)hdr[7] << 24;
+        uint32_t h = hdr[8] | hdr[9] << 8 | hdr[10] << 16 | (uint32_t)hdr[11] << 24;
+        size_t n = (size_t)w * h * 4;
+        if (w && h && (int)w <= max_w && (int)h <= max_h && (p->rgba = malloc(n))) {
+            if (fread(p->rgba, 1, n, f) == n) {
+                p->w = (int)w;
+                p->h = (int)h;
+                ok = 1;
+            } else {
+                picture_free(p);
+            }
+        }
+    }
+    fclose(f);
+    return ok;
+}
+
+int isaac_launcher_load_art(const char *dir) {
+    free(g_bg);                      /* the page is drawn again with the art */
+    g_bg = NULL;
+    return picture_load(&g_hero, dir, "hero.rgba", W, HERO_H)
+         + picture_load(&g_hero_blur, dir, "hero-blur.rgba", W, 256)
+         + picture_load(&g_logo, dir, "logo.rgba", ISAAC_LAUNCHER_LOGO_MAX_W, ISAAC_LAUNCHER_LOGO_MAX_H);
+}
+
+static uint32_t picture_rgb(const picture *p, int x, int y, int *alpha) {
+    const uint8_t *s = p->rgba + ((size_t)y * p->w + x) * 4;
+    if (alpha) *alpha = s[3];
+    return (uint32_t)s[0] << 16 | (uint32_t)s[1] << 8 | s[2];
+}
+
+/* ---- the background, drawn once ----------------------------------------------- */
 
 static float hash2(int x, int y) {
     uint32_t h = (uint32_t)x * 374761393u + (uint32_t)y * 668265263u;
@@ -366,57 +449,141 @@ static float hash2(int x, int y) {
     return ((h ^ (h >> 16)) & 0xffff) / 65535.0f;
 }
 
-/* The banner: a dim basement glow behind the title, a few tears drifting in
- * it, darker towards the title and fading into the page. */
+/* Without the player's art: a dim basement glow, and the title in letters. */
+static uint32_t hero_fallback(int x, int y) {
+    float fy = y / (float)HERO_H;
+    uint32_t c = mix(0x2c1913, 0x140d0c, fy);
+    float dx = (x - 900) / 560.0f, dy = (y - 120) / 360.0f;
+    float glow = clamp01(1 - sqrtf(dx * dx + dy * dy));
+    c = mix(c, 0x7a4027, glow * glow * 0.75f);
+    c = mix(c, 0x000000, clamp01((620 - x) / 900.0f) * 0.45f);
+    float n = (hash2(x, y) - 0.5f) * 0.06f;
+    return mix(c, n > 0 ? 0xffffff : 0x000000, fabsf(n));
+}
+
 static void draw_background(void) {
     for (int y = 0; y < H; ++y) {
         for (int x = 0; x < W; ++x) {
             uint32_t c;
-            if (y < HERO_BOTTOM + 60) {
-                float fy = y / (float)HERO_BOTTOM;
-                c = mix(0x2c1913, 0x140d0c, fy);
-                float dx = (x - 900) / 560.0f, dy = (y - 120) / 360.0f;
-                float glow = clamp01(1 - sqrtf(dx * dx + dy * dy));
-                c = mix(c, 0x7a4027, glow * glow * 0.75f);
-                float dx2 = (x - 240) / 700.0f, dy2 = (y - 360) / 300.0f;
-                float cool = clamp01(1 - sqrtf(dx2 * dx2 + dy2 * dy2));
-                c = mix(c, 0x1d2a3c, cool * 0.5f);
-                c = mix(c, 0x000000, clamp01((620 - x) / 900.0f) * 0.45f);
-                float n = (hash2(x, y) - 0.5f) * 0.06f;
-                c = mix(c, n > 0 ? 0xffffff : 0x000000, fabsf(n));
-                float fade = clamp01((y - (HERO_BOTTOM - 140)) / 200.0f);
-                c = mix(c, C_PAGE_TOP, fade * fade);
+            if (y < HERO_H) {
+                c = g_hero.rgba ? picture_rgb(&g_hero, x, y, NULL) : hero_fallback(x, y);
             } else {
-                c = mix(C_PAGE_TOP, C_PAGE_BOT, (y - HERO_BOTTOM) / (float)(H - HERO_BOTTOM));
+                int dy = y - HERO_H;
+                c = mix(C_PAGE_TOP, C_PAGE_BOT, dy / (float)(FOOT_TOP - HERO_H));
+                /* the banner goes on under the bar, blurred, and fades into the page */
+                uint32_t under = g_hero_blur.rgba
+                    ? picture_rgb(&g_hero_blur, x, dy < g_hero_blur.h ? dy : g_hero_blur.h - 1, NULL)
+                    : hero_fallback(x, HERO_H - 1);
+                if (dy < BAR_H) c = mix(0x1b1c21, under, 0.30f);
+                else c = mix(c, under, 0.16f * (1 - clamp01((dy - BAR_H) / 110.0f)));
             }
             g_px[y * g_stride + x] = pack(c);
         }
     }
-    static const struct { short x, y, r; } TEARS[] = {
-        { 720, 70, 38 }, { 860, 200, 22 }, { 1010, 96, 56 }, { 1150, 236, 30 },
-        { 1210, 60, 18 }, { 930, 300, 14 }, { 640, 250, 12 }, { 1080, 300, 9 },
-    };
-    for (size_t i = 0; i < sizeof TEARS / sizeof TEARS[0]; ++i) {
-        float x = TEARS[i].x, y = TEARS[i].y, r = TEARS[i].r;
-        circle(x, y, r, 0x8fb6e8, 26);
-        circle(x - r * 0.3f, y - r * 0.32f, r * 0.28f, 0xffffff, 28);
+    rect(0, BAR_TOP, W, 1, 0x000000, 90);
+    if (g_logo.rgba) {
+        /* bottom left, as the library sets a game's logo on its banner */
+        int lx = 24, ly = HERO_H - 18 - g_logo.h;
+        for (int y = 0; y < g_logo.h; ++y)
+            for (int x = 0; x < g_logo.w; ++x) {
+                int a;
+                uint32_t c = picture_rgb(&g_logo, x, y, &a);
+                blend(lx + x, ly + y, c, a);
+            }
+    } else {
+        text_ex(28, HERO_H - 66, "The Binding of Isaac", 60, BOLD, 0, 0x000000, 120);
+        text(24, HERO_H - 70, "The Binding of Isaac", 60, BOLD, 0xf3ece4);
+        text_ex(26, HERO_H - 26, "REPENTANCE+", 26, BOLD, 6, 0x000000, 140);
+        text_ex(25, HERO_H - 28, "REPENTANCE+", 26, BOLD, 6, 0xe2b464, 255);
     }
-    /* the title on the banner, bottom left like a library logo */
-    text_ex(52, 222, "The Binding of Isaac", 60, BOLD, 0, 0x000000, 120);
-    text(48, 218, "The Binding of Isaac", 60, BOLD, 0xf3ece4);
-    text_ex(51, 264, "REPENTANCE+", 26, BOLD, 6, 0x000000, 140);
-    text_ex(50, 262, "REPENTANCE+", 26, BOLD, 6, 0xe2b464, 255);
-    text_ex(50, 293, "Native port for Nintendo Switch \xc2\xb7 v1.9.7.20", 15, REG, 0, 0xb9aea4, 255);
-    /* the bars */
-    for (int y = 0; y < 52; ++y)
-        for (int x = 0; x < W; ++x) blend(x, y, C_NAV, y < 48 ? 235 : 255 - (y - 48) * 50);
-    rect(0, BAR_TOP, W, BAR_H, 0x0f1620, 190);
-    rect(0, BAR_TOP, W, 1, 0x3a4b5e, 120);
+
+    /* the strip under the play bar: where things are, for reference */
+    rrect(LEFT_X, STRIP_TOP, W - 2 * LEFT_X, STRIP_H, 3, C_STRIP, 255);
+    static const char *const STRIP[] = {
+        "Repentance+ v1.9.7.20",
+#ifndef ISAAC_NO_STEAM
+        "Steam Cloud app 250900",
+#endif
+        "Saves: sdmc:/switch/isaac-recomp/saves",
+        "Settings: settings.ini",
+        "Native port for Nintendo Switch",
+    };
+    int sx = LEFT_X + 22;
+    for (size_t i = 0; i < sizeof STRIP / sizeof STRIP[0]; ++i)
+        sx += text(sx, STRIP_TOP + 20, STRIP[i], 13, REG, C_VALUE) + 52;
+
     rect(0, FOOT_TOP, W, H - FOOT_TOP, C_NAV, 255);
-    rect(0, FOOT_TOP, W, 1, 0x2a3442, 255);
+    rect(0, FOOT_TOP, W, 1, 0x0d1117, 255);
 }
 
 /* ---- the screen --------------------------------------------------------------- */
+
+/* The play bar's round glyphs, drawn in its grey. */
+static void glyph_clock(float cx, float cy, uint32_t rgb) {
+    circle(cx, cy, 10, rgb, 255);
+    line(cx, cy - 6, cx, cy, 2, 0x22252b, 255);
+    line(cx, cy, cx + 4.5f, cy + 3, 2, 0x22252b, 255);
+}
+
+static void glyph_save(float cx, float cy, uint32_t rgb) {
+    rrect(cx - 9, cy - 9, 18, 18, 2.5f, rgb, 255);
+    rect((int)cx - 5, (int)cy - 9, 10, 6, 0x22252b, 255);
+    rrect(cx - 5, cy + 1, 10, 6, 1, 0x22252b, 255);
+}
+
+static void glyph_files(float cx, float cy, uint32_t rgb) {
+    rrect(cx - 10, cy - 7, 9, 4, 1.5f, rgb, 255);
+    rrect(cx - 10, cy - 5, 20, 14, 2, rgb, 255);
+}
+
+static void glyph_cloud(float cx, float cy, uint32_t rgb) {
+    circle(cx, cy, 10.5f, rgb, 255);
+    check(cx, cy + 0.5f, 10, 0x22252b);
+}
+
+static void glyph_cloud_bad(float cx, float cy, uint32_t rgb) {
+    circle(cx, cy, 10.5f, C_BAD, 255);
+    cross(cx, cy, 9, 0x22252b);
+    (void)rgb;
+}
+
+static void glyph_cloud_wait(float cx, float cy, uint32_t rgb) {
+    circle(cx, cy, 10.5f, rgb, 255);
+    circle(cx, cy, 2, 0x22252b, 255);
+    circle(cx - 5, cy, 2, 0x22252b, 255);
+    circle(cx + 5, cy, 2, 0x22252b, 255);
+}
+
+/* One column of the play bar: a glyph, the label over the value. Returns its width. */
+static int stat(int x, void (*glyph)(float, float, uint32_t), const char *lab, const char *value,
+                uint32_t value_rgb) {
+    int gx = 0;
+    if (glyph) {
+        glyph(x + 11, BAR_TOP + 35, 0x8f949a);
+        gx = 34;
+    }
+    int lw = text_ex(x + gx, BAR_TOP + 31, lab, 13, REG, 1, C_LABEL, 255);
+    int vw = text(x + gx, BAR_TOP + 50, value, 13, REG, value_rgb);
+    return gx + (lw > vw ? lw : vw);
+}
+
+static void meter(int x, int y, int w, int h, float frac, uint32_t rgb) {
+    rrect(x, y, w, h, h / 2.0f, C_METER_BG, 255);
+    if (frac > 0) rrect(x, y, w * clamp01(frac) < h ? h : w * clamp01(frac), h, h / 2.0f, rgb, 255);
+}
+
+static void files_value(const isaac_launcher_view *v, char *out, size_t cap, uint32_t *rgb) {
+    if (v->files == ISAAC_FILES_BAD) {
+        snprintf(out, cap, "%s", v->files_summary);
+        *rgb = C_BAD;
+    } else if (v->files == ISAAC_FILES_OK && v->files_total) {
+        snprintf(out, cap, "%d/%d", v->files_found, v->files_total);
+        *rgb = C_VALUE;
+    } else {
+        snprintf(out, cap, "%s", v->files_summary[0] ? v->files_summary : "Not checked");
+        *rgb = C_VALUE;
+    }
+}
 
 #ifndef ISAAC_NO_STEAM
 static const char *const STEP_NAMES[ISAAC_LAUNCHER_STEPS] = {
@@ -451,92 +618,65 @@ static void slot_icon(float cx, float cy, int status, int phase, float t) {
         else line(cx - 5, cy, cx + 5, cy, 2, rgb, 255);
     }
 }
-
 #endif /* !ISAAC_NO_STEAM */
 
-static void draw_nav(const isaac_launcher_view *v) {
+/* The account, at the right of the play bar where Steam keeps its buttons. */
+static void draw_account(const isaac_launcher_view *v) {
 #ifdef ISAAC_NO_STEAM
-    (void)v;
-    text_ex(40, 32, "ISAAC ON SWITCH", 16, BOLD, 2, C_TEXT, 255);
+    const char *who = "Offline build";
+    int signed_in = 0;
 #else
-    cloud_icon(40, 12, 28, C_ACCENT, 255);
-    text_ex(80, 32, "ISAAC ON SWITCH", 16, BOLD, 2, C_TEXT, 255);
-    /* the account, top right */
-    char who[64];
-    if (v->account[0]) snprintf(who, sizeof who, "%s", v->account);
-    else snprintf(who, sizeof who, "Not signed in");
-    int ww = text_w(who, 15, REG, 0);
-    int ax = W - 40 - ww;
-    text(ax, 31, who, 15, REG, v->account[0] ? C_TEXT : C_DIM);
-    rrect_grad(ax - 42, 10, 30, 30, 3, 0x2f6fa8, 0x1a3c62, 1, 255);
-    circle(ax - 27, 21, 5.5f, 0xb7d4ef, 255);
-    rrect(ax - 37, 29, 20, 8, 4, 0xb7d4ef, 255);
-    circle(ax - 14, 36, 4, v->account[0] ? 0x57cbde : 0x6f7a85, 255);
+    const char *who = v->account[0] ? v->account : "Not signed in";
+    int signed_in = v->account[0] != 0;
 #endif
-}
-
-/* The files' state, in one column of the play bar. */
-static void draw_files_status(int x, int y1, int y2, const isaac_launcher_view *v) {
-    label(x, y1, "GAME FILES", C_DIM);
-    uint32_t rgb = v->files == ISAAC_FILES_OK ? C_OK : v->files == ISAAC_FILES_BAD ? C_BAD : C_DIM;
-    if (v->files == ISAAC_FILES_OK) check(x + 8, y2 - 6, 13, rgb);
-    else if (v->files == ISAAC_FILES_BAD) cross(x + 8, y2 - 6, 13, rgb);
-    else circle(x + 8, y2 - 6, 4, rgb, 255);
-    text(x + 24, y2, v->files_summary[0] ? v->files_summary : "Not checked", 18, REG, C_TEXT);
-}
-
-/* Why Play is off, over the banner. */
-static void draw_files_notice(const isaac_launcher_view *v) {
-    if (v->files != ISAAC_FILES_BAD) return;
-    const int x = 660, y = BAR_TOP - 96, w = W - 40 - x, h = 84;
-    rrect(x, y, w, h, 4, 0x10161e, 225);
-    rect(x, y, 3, h, C_BAD, 255);
-    text(x + 16, y + 26, "The game's files are not complete", 17, BOLD, C_TEXT);
-    paragraph(x + 16, y + 48, w - 32, v->files_detail, 13, 17, C_TEXT2, 2);
+    int tw = text_w(who, 13, REG, 0), bw = tw + 58, bx = W - 20 - bw, by = BAR_TOP + 17;
+    rrect(bx, by, bw, 36, 2, C_ICON_BTN, 255);
+    rrect_grad(bx + 7, by + 6, 24, 24, 2, signed_in ? 0x2f6fa8 : 0x4a5361, signed_in ? 0x1a3c62 : 0x343a44, 1, 255);
+    circle(bx + 19, by + 15, 4.5f, 0xb7d4ef, signed_in ? 255 : 120);
+    rrect(bx + 11, by + 21, 16, 7, 3.5f, 0xb7d4ef, signed_in ? 255 : 120);
+    circle(bx + 30, by + 29, 3.5f, signed_in ? 0x57cbde : 0x6f7a85, 255);
+    text(bx + 42, by + 23, who, 13, REG, signed_in ? C_TEXT : C_VALUE);
 }
 
 static void draw_play_bar(const isaac_launcher_view *v) {
-    const float bx = 40, by = BAR_TOP + 14, bw = 236, bh = 60;
-    int ready = v->phase != ISAAC_LAUNCHER_SYNCING;
+    const float bx = 20, by = BAR_TOP + 12, bw = 164, bh = 46;
     if (v->files == ISAAC_FILES_BAD) {
-        rrect(bx, by, bw, bh, 3, 0x3a414b, 255);
-        cross(bx + 34, by + bh / 2, 20, C_TEXT2);
-        text(bx + 62, by + 39, "NO GAME FILES", 18, BOLD, C_TEXT2);
+        rrect(bx, by, bw, bh, 2, C_BTN, 255);
+        triangle(bx + 46, by + 15, bx + 46, by + 31, bx + 59, by + 23, C_VALUE, 255);
+        text_ex(bx + 70, by + 31, "PLAY", 20, REG, 1, C_VALUE, 255);
     } else if (v->phase == ISAAC_LAUNCHER_LAUNCHING) {
-        rrect_grad(bx, by, bw, bh, 3, 0x4e7a17, 0x3d6114, 0, 255);
-        spinner(bx + 36, by + bh / 2, 11, v->t, C_TEXT);
-        text(bx + 62, by + 39, "LAUNCHING", 22, BOLD, C_TEXT);
-    } else if (ready) {
-        float pulse = 0.5f + 0.5f * sinf(v->t * 3.2f);
-        rrect(bx - 4, by - 4, bw + 8, bh + 8, 6, 0xffffff, (int)(40 + 50 * pulse));
-        rrect_grad(bx, by, bw, bh, 3, mix(C_GREEN_L, 0xa6e040, 0.25f * pulse), C_GREEN_R, 0, 255);
-        triangle(bx + 30, by + 18, bx + 30, by + 42, bx + 50, by + 30, 0xffffff, 255);
-        text_ex(bx + 70, by + 40, "PLAY", 26, BOLD, 2, 0xffffff, 255);
+        rrect_grad(bx, by, bw, bh, 2, mix(C_GREEN_L, 0x000000, 0.25f), mix(C_GREEN_R, 0x000000, 0.25f), 0, 255);
+        spinner(bx + 30, by + bh / 2, 8, v->t, 0xffffff);
+        text_ex(bx + 48, by + 30, "LAUNCHING", 16, REG, 1, 0xffffff, 255);
+    } else if (v->phase != ISAAC_LAUNCHER_SYNCING) {
+        rrect_grad(bx, by, bw, bh, 2, C_GREEN_L, C_GREEN_R, 0, 255);
+        triangle(bx + 46, by + 15, bx + 46, by + 31, bx + 59, by + 23, 0xffffff, 255);
+        text_ex(bx + 70, by + 31, "PLAY", 20, REG, 1, 0xffffff, 255);
     } else {
-        rrect(bx, by, bw, bh, 3, 0x3a414b, 255);
-        spinner(bx + 36, by + bh / 2, 11, v->t, C_TEXT2);
-        text(bx + 62, by + 39, "SYNCING", 22, BOLD, C_TEXT2);
+        rrect(bx, by, bw, bh, 2, C_BTN, 255);
+        spinner(bx + 30, by + bh / 2, 8, v->t, C_TEXT2);
+        text_ex(bx + 48, by + 30, "SYNCING", 16, REG, 1, C_TEXT2, 255);
     }
 
-    int x = 312, y1 = BAR_TOP + 34, y2 = BAR_TOP + 62;
-#ifdef ISAAC_NO_STEAM
-    draw_files_status(x, y1, y2, v);
-#else
-    /* cloud status */
-    label(x, y1, "CLOUD STATUS", C_DIM);
+    int x = 212;
+    const int gap = 40;
+    char value[64];
+    uint32_t rgb;
+#ifndef ISAAC_NO_STEAM
     const char *st;
-    uint32_t sc;
     switch (v->phase) {
-    case ISAAC_LAUNCHER_SYNCING: st = v->conflict ? "Sync conflict" : "Syncing\xe2\x80\xa6"; sc = v->conflict ? C_WARN : C_ACCENT; break;
-    case ISAAC_LAUNCHER_FAILED: st = "Unable to sync"; sc = C_BAD; break;
-    case ISAAC_LAUNCHER_OFF: st = "Off"; sc = C_DIM; break;
-    case ISAAC_LAUNCHER_SIGNED_OUT: st = "Not signed in"; sc = C_DIM; break;
-    default: st = "Up to date"; sc = C_OK;
+    case ISAAC_LAUNCHER_SYNCING: st = v->conflict ? "Sync conflict" : "Syncing\xe2\x80\xa6"; rgb = v->conflict ? C_WARN : C_VALUE; break;
+    case ISAAC_LAUNCHER_FAILED: st = "Unable to sync"; rgb = C_BAD; break;
+    case ISAAC_LAUNCHER_OFF: st = "Off"; rgb = C_VALUE; break;
+    case ISAAC_LAUNCHER_SIGNED_OUT: st = "Not signed in"; rgb = C_VALUE; break;
+    default: st = "Up to date"; rgb = C_VALUE;
     }
-    cloud_icon(x - 2, y2 - 19, 24, sc, 255);
-    text(x + 28, y2, st, 18, REG, C_TEXT);
-
-    /* what moved */
+    x += stat(x, v->phase == ISAAC_LAUNCHER_FAILED ? glyph_cloud_bad
+                 : v->phase == ISAAC_LAUNCHER_DONE || v->phase == ISAAC_LAUNCHER_LAUNCHING ? glyph_cloud
+                 : glyph_cloud_wait, "CLOUD STATUS", st, rgb) + gap;
+#endif
+    x += stat(x, glyph_clock, "LAST PLAYED", v->last_played[0] ? v->last_played : "Never", C_VALUE) + gap;
+#ifndef ISAAC_NO_STEAM
     int down = 0, up = 0, same = 0, failed = 0, known = 0;
     for (int i = 0; i < ISAAC_STEAMSYNC_SLOTS; ++i) {
         int s = v->slot[i];
@@ -546,110 +686,196 @@ static void draw_play_bar(const isaac_launcher_view *v) {
         same += s == ISAAC_SYNC_SLOT_SAME;
         failed += s == ISAAC_SYNC_SLOT_FAILED;
     }
-    x = 560;
-    label(x, y1, "SAVE FILES", C_DIM);
-    char summary[96];
-    if (!known) snprintf(summary, sizeof summary, "%s", v->phase == ISAAC_LAUNCHER_SYNCING ? "Waiting for Steam" : "Kept on this console");
-    else if (!down && !up && !failed) snprintf(summary, sizeof summary, "%d in sync", same);
+    rgb = C_VALUE;
+    if (!known) snprintf(value, sizeof value, "%s", v->phase == ISAAC_LAUNCHER_SYNCING ? "Waiting for Steam" : "On this console");
+    else if (!down && !up && !failed) snprintf(value, sizeof value, "%d in sync", same);
     else {
         int n = 0;
-        summary[0] = 0;
-        if (down) n += snprintf(summary + n, sizeof summary - n, "%d downloaded", down);
-        if (up) n += snprintf(summary + n, sizeof summary - n, "%s%d to upload", n ? " \xc2\xb7 " : "", up);
-        if (failed) snprintf(summary + n, sizeof summary - n, "%s%d failed", n ? " \xc2\xb7 " : "", failed);
+        value[0] = 0;
+        if (down) n += snprintf(value + n, sizeof value - n, "%d downloaded", down);
+        if (up) n += snprintf(value + n, sizeof value - n, "%s%d to upload", n ? ", " : "", up);
+        if (failed) { snprintf(value + n, sizeof value - n, "%s%d failed", n ? ", " : "", failed); rgb = C_BAD; }
     }
-    text(x, y2, summary, 18, REG, C_TEXT);
-
-    x = 820;
-    label(x, y1, "ON EXIT", C_DIM);
-    text(x, y2, v->phase == ISAAC_LAUNCHER_DONE || v->phase == ISAAC_LAUNCHER_LAUNCHING ? "Uploads your progress"
-                : v->phase == ISAAC_LAUNCHER_SYNCING ? "Waiting for the sync" : "Nothing is uploaded",
-         18, REG, C_TEXT);
-
-    draw_files_status(1056, y1, y2, v);
+    x += stat(x, glyph_save, "SAVE FILES", value, rgb) + gap;
+#else
+    x += stat(x, glyph_save, "SAVE FILES", "On this console", C_VALUE) + gap;
 #endif
+    files_value(v, value, sizeof value, &rgb);
+    int w = stat(x, glyph_files, "GAME FILES", value, rgb);
+    if (v->files == ISAAC_FILES_OK && v->files_total) {
+        int vw = text_w(value, 13, REG, 0);
+        meter(x + 34 + vw + 10, BAR_TOP + 44, 80, 5, v->files_found / (float)v->files_total, C_METER);
+        (void)w;
+    }
+    draw_account(v);
 }
 
-static void panel(int x, int y, int w, int h, const char *title) {
-    rrect(x, y, w, h, 6, C_PANEL, 70);
-    label(x + 20, y + 30, title, C_TEXT2);
-    rect(x + 20, y + 42, w - 40, 1, 0x3a4b5e, 160);
+/* A panel with Steam's blue head. Returns the y its body starts at. */
+static int feature_panel(int x, int y, int w, int h, const char *title) {
+    rrect_grad(x, y, w, h, 3, C_FEAT_TOP, C_FEAT_BOT, 1, 255);
+    rrect(x, y, w, 28, 3, C_FEAT_HEAD, 255);
+    rect(x, y + 25, w, 3, C_FEAT_HEAD, 255);
+    text_ex(x + 14, y + 19, title, 12, BOLD, 1, 0xffffff, 255);
+    return y + 28;
+}
+
+/* A panel of the right column, as Steam's Friends and Achievements. */
+static int side_panel(int x, int y, int w, int h, const char *title) {
+    rrect_grad(x, y, w, h, 3, C_SIDE_TOP, C_SIDE_BOT, 1, 255);
+    text_ex(x + 16, y + 26, title, 12, BOLD, 1, C_SIDE_HEAD, 255);
+    return y + 38;
+}
+
+/* A button inside a panel, with the pad button that presses it. */
+static int note_button(int x, int y, const char *key, const char *what, int primary) {
+    int tw = text_w(what, 13, REG, 0), bw = tw + 52;
+    rrect(x, y, bw, 30, 2, primary ? C_BTN_BLUE : C_BTN, 255);
+    circle(x + 20, y + 15, 9, 0xffffff, 230);
+    int kw = text_w(key, 11, BOLD, 0);
+    text(x + 20 - kw / 2, y + 19, key, 11, BOLD, primary ? C_BTN_BLUE : C_BTN);
+    text(x + 36, y + 20, what, 13, REG, 0xeef1f3);
+    return bw;
+}
+
+/* What needs the player's attention, in Steam's blue-edged notice. Returns its
+ * height (0 when there is nothing to say). */
+static int draw_notice(const isaac_launcher_view *v, int x, int y, int w) {
+    const char *title = NULL, *body = NULL;
+    const char *key = NULL, *what = NULL;
+    uint32_t edge = C_NOTE_EDGE;
+    if (v->files == ISAAC_FILES_BAD) {
+        title = "The game's files are not complete";
+        body = v->files_detail;
+        edge = 0x7a2a26;
+    }
+#ifndef ISAAC_NO_STEAM
+    else if (v->phase == ISAAC_LAUNCHER_FAILED && v->error[0]) {
+        title = "Steam Cloud could not sync your saves";
+        body = v->error;
+        key = "Y";
+        what = "Retry sync";
+        edge = 0x7a2a26;
+    } else if (v->phase == ISAAC_LAUNCHER_SIGNED_OUT) {
+        title = "Sign in to Steam to sync your saves";
+        body = v->error;
+    } else if (v->phase == ISAAC_LAUNCHER_OFF && v->error[0]) {
+        title = "Steam Cloud sync is off";
+        body = v->error;
+    } else if (v->phase == ISAAC_LAUNCHER_DONE && v->error[0]) {
+        title = "Synced, with a warning";
+        body = v->error;
+        edge = 0x7a5a1a;
+    }
+    if (v->account_action == ISAAC_ACCOUNT_SIGN_IN && v->phase != ISAAC_LAUNCHER_FAILED) {
+        key = "X";
+        what = "Sign in";
+    }
+#endif
+    if (!title) return 0;
+    const int h = key ? 124 : 84;
+    rrect(x, y, w, h, 3, edge, 255);
+    rrect_grad(x + 1, y + 1, w - 2, h - 2, 2, C_NOTE_TOP, C_NOTE_BOT, 1, 255);
+    text(x + 18, y + 27, title, 15, REG, 0xcccccc);
+    paragraph(x + 18, y + 49, w - 36, body ? body : "", 13, 18, 0x929799, 2);
+    if (key) note_button(x + 18, y + h - 44, key, what, 1);
+    return h;
 }
 
 #ifdef ISAAC_NO_STEAM
 const char *isaac_switch_game_files_label(void);   /* native_switch.c */
 
 /* A build without Steam (build_native.py --no-steam): only the files to report. */
-static void draw_files_panel(const isaac_launcher_view *v) {
-    const int x = 40, y = BAR_TOP + BAR_H + 20, w = W - 80, h = FOOT_TOP - y - 12;
-    panel(x, y, w, h, "ON THIS CONSOLE");
-    text(x + 20, y + 76, "Game files", 16, BOLD, C_TEXT);
-    text(x + 150, y + 76, isaac_switch_game_files_label(), 15, REG, C_TEXT2);
-    text(x + 20, y + 108, "Saves", 16, BOLD, C_TEXT);
-    text(x + 150, y + 108, "sdmc:/switch/isaac-recomp/saves", 15, REG, C_TEXT2);
-    text(x + 20, y + 140, "This build keeps everything on the SD card and does not use the network.", 14, REG, C_DIM);
+static void draw_left(const isaac_launcher_view *v) {
+    int x = LEFT_X, y = BODY_TOP, w = LEFT_W;
+    int nh = draw_notice(v, x, y, w);
+    if (nh) y += nh + 12;
+    int by = feature_panel(x, y, w, 132, "ON THIS CONSOLE");
+    text(x + 16, by + 30, "Game files", 14, BOLD, C_TEXT);
+    text(x + 150, by + 30, isaac_switch_game_files_label(), 14, REG, C_TEXT2);
+    text(x + 16, by + 56, "Saves", 14, BOLD, C_TEXT);
+    text(x + 150, by + 56, "sdmc:/switch/isaac-recomp/saves", 14, REG, C_TEXT2);
+    text(x + 16, by + 86, "This build keeps everything on the SD card and does not use the network.", 13, REG, C_DIM);
 }
 #else
-static void draw_steps(const isaac_launcher_view *v) {
-    const int x = 40, y = BAR_TOP + BAR_H + 20, w = 580, h = FOOT_TOP - y - 12;
-    panel(x, y, w, h, "STEAM CLOUD SYNC");
-    int failed = -1;
+static void draw_left(const isaac_launcher_view *v) {
+    int x = LEFT_X, y = BODY_TOP, w = LEFT_W;
+    int nh = draw_notice(v, x, y, w);
+    if (nh) y += nh + 12;
+    /* under a notice the steps go in two columns, so all six still show */
+    int cols = nh ? 2 : 1, per = (ISAAC_LAUNCHER_STEPS + cols - 1) / cols, row = nh ? 22 : 24;
+    int h = 28 + (nh ? 12 : 16) * 2 + row * per;
+    if (h > FOOT_TOP - 12 - y) h = FOOT_TOP - 12 - y;
+    int by = feature_panel(x, y, w, h, "STEAM CLOUD SYNC");
+    int top = by + (nh ? 12 : 16) + row - 6, cw = w / cols;
     for (int i = 0; i < ISAAC_LAUNCHER_STEPS; ++i) {
-        int ry = y + 70 + i * 23, s = v->step[i];
-        if (s == ISAAC_STEP_FAIL && failed < 0) failed = i;
-        float cx = x + 32, cy = ry - 6;
+        int col = i / per, ry = top + (i % per) * row, s = v->step[i], ox = x + col * cw;
+        float cx = ox + 26, cy = ry - 5;
         switch (s) {
-        case ISAAC_STEP_RUN: spinner(cx, cy, 7, v->t, C_ACCENT); break;
-        case ISAAC_STEP_OK: check(cx, cy, 13, C_OK); break;
-        case ISAAC_STEP_FAIL: cross(cx, cy, 13, C_BAD); break;
-        case ISAAC_STEP_WARN: circle(cx, cy, 5, C_WARN, 255); break;
+        case ISAAC_STEP_RUN: spinner(cx, cy, 6, v->t, C_ACCENT); break;
+        case ISAAC_STEP_OK: check(cx, cy, 12, C_OK); break;
+        case ISAAC_STEP_FAIL: cross(cx, cy, 12, C_BAD); break;
+        case ISAAC_STEP_WARN: circle(cx, cy, 4.5f, C_WARN, 255); break;
         default: circle(cx, cy, 3, 0x46525f, 255);
         }
-        uint32_t c = s == ISAAC_STEP_WAIT || s == ISAAC_STEP_SKIP ? C_DIM : s == ISAAC_STEP_FAIL ? C_BAD : C_TEXT;
-        text(x + 52, ry, STEP_NAMES[i], 16, s == ISAAC_STEP_RUN ? BOLD : REG, c);
+        uint32_t c = s == ISAAC_STEP_WAIT || s == ISAAC_STEP_SKIP ? C_DIM : s == ISAAC_STEP_FAIL ? C_BAD : 0xcccccc;
+        int nw = text(ox + 44, ry, STEP_NAMES[i], 14, s == ISAAC_STEP_RUN ? BOLD : REG, c);
         char d[80];
-        fit(d, sizeof d, v->step_detail[i], 14, REG, 300);
-        text(x + w - 20 - text_w(d, 14, REG, 0), ry, d, 14, REG, C_DIM);
-    }
-    if (v->error[0] && v->phase != ISAAC_LAUNCHER_SYNCING && v->phase != ISAAC_LAUNCHER_LAUNCHING) {
-        int ey = y + 70 + ISAAC_LAUNCHER_STEPS * 23 - 8;
-        uint32_t ec = v->phase == ISAAC_LAUNCHER_FAILED ? C_BAD
-                    : v->phase == ISAAC_LAUNCHER_DONE ? C_WARN : C_DIM;
-        rect(x + 20, ey, 3, 34, ec, 255);
-        paragraph(x + 32, ey + 13, w - 60, v->error, 13, 17, C_TEXT2, 2);
+        fit(d, sizeof d, v->step_detail[i], 13, REG, cw - 44 - nw - 32);
+        text(ox + cw - 16 - text_w(d, 13, REG, 0), ry, d, 13, REG, 0x929799);
     }
 }
+#endif
 
-static void draw_slots(const isaac_launcher_view *v) {
-    const int x = 660, y = BAR_TOP + BAR_H + 20, w = W - 40 - x, h = FOOT_TOP - y - 12;
-    panel(x, y, w, h, "SAVE SLOTS");
-    const int c1 = x + 110, c2 = x + 330;
-    label(c1, y + 68, "PROGRESS", C_DIM);
-    label(c2, y + 68, "RUN IN PROGRESS", C_DIM);
+static void draw_right(const isaac_launcher_view *v) {
+    const int x = RIGHT_X, w = RIGHT_W;
+    int y = BODY_TOP;
+#ifndef ISAAC_NO_STEAM
+    const int sh = 150;
+    int by = side_panel(x, y, w, sh, "SAVE SLOTS");
+    const int c1 = x + 86, c2 = x + 240;
+    text(c1, by + 6, "Progress", 12, REG, C_VALUE);
+    text(c2, by + 6, "Run in progress", 12, REG, C_VALUE);
     for (int r = 0; r < 3; ++r) {
-        int ry = y + 104 + r * 36;
+        int ry = by + 34 + r * 28;
         char name[16];
         snprintf(name, sizeof name, "Slot %d", r + 1);
-        text(x + 20, ry, name, 16, BOLD, C_TEXT);
+        text(x + 16, ry, name, 14, REG, 0xcacbcd);
         for (int k = 0; k < 2; ++k) {
             int s = v->slot[r + 3 * k], cx = k ? c2 : c1;
             uint32_t rgb;
             const char *t = slot_text(s, v->phase, &rgb);
-            slot_icon(cx + 8, ry - 6, s, v->phase, v->t);
-            text(cx + 24, ry, t, 15, REG, s == ISAAC_LAUNCHER_SLOT_PENDING || s == ISAAC_SYNC_SLOT_EMPTY ? C_DIM : C_TEXT);
+            slot_icon(cx + 7, ry - 5, s, v->phase, v->t);
+            text(cx + 21, ry, t, 13, REG, s == ISAAC_LAUNCHER_SLOT_PENDING || s == ISAAC_SYNC_SLOT_EMPTY ? C_DIM : 0xcacbcd);
         }
     }
-    text(x + 20, y + h - 18, "Steam Cloud app 250900 \xc2\xb7 saves in sdmc:/switch/isaac-recomp/saves", 13, REG, C_DIM);
+    y += sh + 12;
+#endif
+    int h = FOOT_TOP - 12 - y < 116 ? FOOT_TOP - 12 - y : 116;
+    int by2 = side_panel(x, y, w, h, "GAME FILES");
+    char line1[96];
+    if (v->files == ISAAC_FILES_OK && v->files_total) {
+        snprintf(line1, sizeof line1, "All %d files found", v->files_total);
+        text(x + 16, by2 + 10, line1, 14, REG, 0xcacbcd);
+        text(x + w - 16 - text_w("(100%)", 14, REG, 0), by2 + 10, "(100%)", 14, REG, C_VALUE);
+        meter(x + 16, by2 + 22, w - 32, 8, 1, C_BLUE);
+    } else if (v->files == ISAAC_FILES_BAD) {
+        int found = v->files_total - v->files_found;
+        (void)found;
+        text(x + 16, by2 + 10, v->files_summary, 14, REG, 0xffb3ab);
+        meter(x + 16, by2 + 22, w - 32, 8, v->files_total ? v->files_found / (float)v->files_total : 0, C_BAD);
+    } else {
+        text(x + 16, by2 + 10, v->files_summary[0] ? v->files_summary : "Not checked", 14, REG, C_VALUE);
+    }
+    if (h >= 110) paragraph(x + 16, by2 + 56, w - 32, "Checked against this build's list before every start.", 12, 16,
+                          C_DIM, 2);
 }
-#endif /* ISAAC_NO_STEAM */
 
 static void draw_footer(const isaac_launcher_view *v) {
     int cy = FOOT_TOP + 20;
     char act[160];
     fit(act, sizeof act, v->activity, 13, REG, 600);
-    text(40, cy + 5, act, 13, REG, C_DIM);
-    /* hints, right to left */
-    int x = W - 40;
+    text(LEFT_X, cy + 5, act, 13, REG, C_VALUE);
+    int x = W - 20;
     struct { const char *key, *what; int on; } hints[] = {
         { "+", "Exit", 1 },
 #ifndef ISAAC_NO_STEAM
@@ -662,9 +888,9 @@ static void draw_footer(const isaac_launcher_view *v) {
     };
     for (size_t i = 0; i < sizeof hints / sizeof hints[0]; ++i) {
         if (!hints[i].on) continue;
-        int tw = text_w(hints[i].what, 16, REG, 0);
+        int tw = text_w(hints[i].what, 15, REG, 0);
         x -= tw;
-        text(x, cy + 6, hints[i].what, 16, REG, C_TEXT);
+        text(x, cy + 6, hints[i].what, 15, REG, C_TEXT);
         x -= 32;
         pad_button(x, cy, hints[i].key);
         x -= 28;
@@ -756,8 +982,9 @@ static void draw_signin(const isaac_launcher_view *v) {
     }
     y += 4;
     if (v->signin == ISAAC_SIGNIN_FAILED) {
-        rect(lx, y - 14, 3, 56, C_BAD, 255);
-        paragraph(lx + 12, y, lw - 12, v->signin_error, 14, 18, C_TEXT2, 3);
+        rrect(lx, y - 20, lw, 66, 3, 0x7a2a26, 255);
+        rrect(lx + 1, y - 19, lw - 2, 64, 2, 0x2b2226, 255);
+        paragraph(lx + 12, y, lw - 24, v->signin_error, 14, 18, C_TEXT2, 3);
     } else {
         spinner(lx + 12, y - 5, 8, v->t, C_ACCENT);
         text(lx + 30, y, v->signin == ISAAC_SIGNIN_WAIT ? "Asking Steam for a code\xe2\x80\xa6"
@@ -796,6 +1023,9 @@ static void draw_signout(const isaac_launcher_view *v) {
 void isaac_launcher_release(void) {
     free(g_bg);
     g_bg = NULL;
+    picture_free(&g_hero);
+    picture_free(&g_hero_blur);
+    picture_free(&g_logo);
     for (int i = 0; i < GLYPHS; ++i) { free(g_glyphs[i].bmp); g_glyphs[i] = (glyph){ 0 }; }
     if (g_face) { FT_Done_Face(g_face); g_face = NULL; }
     if (g_ft) { FT_Done_FreeType(g_ft); g_ft = NULL; }
@@ -817,16 +1047,11 @@ void isaac_launcher_draw(uint32_t *pixels, int stride, const isaac_launcher_view
     g_stride = stride;
     g_cw = W;
     g_ch = H;
-    draw_nav(v);
-    draw_files_notice(v);
     draw_play_bar(v);
-#ifdef ISAAC_NO_STEAM
-    draw_files_panel(v);
+    draw_left(v);
+    draw_right(v);
     draw_footer(v);
-#else
-    draw_steps(v);
-    draw_slots(v);
-    draw_footer(v);
+#ifndef ISAAC_NO_STEAM
     if (v->conflict) draw_conflict(v);
     else if (v->signin != ISAAC_SIGNIN_NONE) draw_signin(v);
     else if (v->signout != ISAAC_SIGNOUT_NONE) draw_signout(v);

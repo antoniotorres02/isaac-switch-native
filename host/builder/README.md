@@ -5,13 +5,20 @@ folder you copy to the Switch's SD card, with a window that walks you through it
 It is a friendly front for [GUIDE.md](../../GUIDE.md): the same Docker build, with every
 check and every step explained.
 
-> **You need the game's executable WITHOUT Steam's DRM.** This program does not
-> remove it, nor explain how to do it. Whether and how you do it is your decision
-> and your responsibility under the law that applies to you: check it first.
-> The program recognises Steam's original `isaac-ng.exe` and tells you that it is
-> the right version but still has DRM; for v1.9.7.20 the file it needs has SHA-256
+> **You need the game's executable WITHOUT Steam's DRM.** If you have it, choose
+> it. If not, the button **Remove the DRM with Steamless…** (or `--steamless` on the
+> command line) shows a notice and, only if you accept it, downloads
+> [Steamless](https://github.com/atom0s/Steamless) v3.1.0.5, a third-party tool by
+> atom0s (CC BY-NC-ND 4.0), from its GitHub release, checks its SHA-256 and runs it
+> inside the container on a **copy** of Steam's `isaac-ng.exe`; the Steam folder is
+> mounted read-only. Steamless is not part of this program nor of its Docker image.
+> Removing the DRM is your decision and your responsibility under the law that
+> applies to you: check it first, use it only on your own, legally bought copy, and
+> do not share the executable without DRM nor anything built from it.
+> For v1.9.7.20 the file the build needs has SHA-256
 > `b29ce1c1929fa263e492ed4131416f43253b71428693c59bb52926785fd79ace`
-> (each version's is in `../versions/<version>/version.json`).
+> (each version's is in `../versions/<version>/version.json`); the result of
+> Steamless is checked against it before anything is built.
 
 **Tested end to end on Linux and on Windows 11** (2026-12-01, a fresh Windows 11
 virtual machine: download, WSL and Docker Desktop installed by the program, one
@@ -35,7 +42,7 @@ From the [latest release](https://github.com/antoniotorres02/isaac-switch-native
 - The Binding of Isaac: Rebirth with every expansion up to Repentance+, at the
   version Steam ships today (v1.9.7.20; the program names it if yours differs),
   installed with Steam.
-- The executable without DRM (see above).
+- The executable without DRM, or Steamless (see above).
 - **Docker**: Docker Desktop on Windows, Docker Engine on Linux. You do not need
   to set it up beforehand: the program sees if it is missing, not running, or short
   of memory, and offers the fix (below).
@@ -65,7 +72,10 @@ Run `isaac-switch-builder` (on Windows, `isaac-switch-builder.exe`). Six pages:
    - too little memory, on Windows: **Open .wslconfig**, explained step by step;
    - then the tool image (downloaded once, ~230 MB; ~1 GB on disk).
 4. **Ready**: where the result goes, **Check everything**, and **Start the build**.
-   Steam Cloud and the number of jobs are under *Advanced options*.
+   Steam Cloud is ticked by default (untick it, or `build --no-steam`, to leave it
+   out); the number of jobs is under *Advanced options*. When the build starts, the
+   game's library banner and logo are copied from Steam's cache (or its CDN) into
+   `<folder>/steam-art` for the console's launch screen (`isb/art.py`).
 5. **Building**: the nine stages, how long is left, and **Stop**. Stopping is safe:
    **Carry on from where it was** resumes at the stage it was on. The computer does
    not go to sleep while it builds.
@@ -80,6 +90,7 @@ The same from a terminal:
 ```sh
 isaac-switch-builder check --exe ~/isaac-ng.unpacked.exe
 isaac-switch-builder build --exe ~/isaac-ng.unpacked.exe     # again to resume
+isaac-switch-builder build --steamless   # or: Steamless on a copy of Steam's exe (asks first)
 isaac-switch-builder copy-to-sd /media/me/SWITCH
 isaac-switch-builder clean                                   # delete the work files
 ```

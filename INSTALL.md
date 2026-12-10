@@ -7,7 +7,9 @@ menu". No programming needed: one program does the work and you click buttons.
 
 ## Watch it first
 
-Two short videos show every click, with captions and no voice:
+Two short videos show every click, with captions and no voice. They show version
+0.2.5: the window looks different now, and it can also remove the DRM with
+Steamless (step 2 below).
 
 | | English | Español |
 | --- | --- | --- |
@@ -18,9 +20,12 @@ Two short videos show every click, with captions and no voice:
 
 1. **The Binding of Isaac: Rebirth** on Steam with **every expansion**
    (Afterbirth, Afterbirth+, Repentance and Repentance+), installed and updated.
-2. **The game's executable without Steam's DRM.** The program checks it but
-   **does not remove the DRM and does not explain how**. That is your decision and
-   your responsibility.
+2. **The game's executable without Steam's DRM.** If you do not have it, the
+   program can make it from a copy of your `isaac-ng.exe` with
+   [Steamless](https://github.com/atom0s/Steamless), a third-party tool (by atom0s,
+   CC BY-NC-ND 4.0 licence) that it downloads only if you ask for it and accept the
+   notice. Removing the DRM is your decision and your responsibility: do it only with
+   your own bought copy, and check first that the law that applies to you allows it.
 3. A **Switch with Atmosphère and sigpatches** (homebrew). How to set that up is
    not covered here.
 4. A **PC with Windows 10/11 or Linux**, 8 GB of RAM and 10 GB of free space.
@@ -43,6 +48,10 @@ Double-click the program. It has six pages; on each one, do what it says and pre
 
 1. **The game**: it finds Isaac in Steam by itself.
 2. **The executable**: press **Search automatically** to find the one without DRM.
+   If you do not have it, press **Remove the DRM with Steamless…**, read the notice
+   and, if you agree, tick its three boxes and press **I accept**: it downloads Steamless (about 600 KB) and, when the build
+   starts, runs it on a copy of Steam's `isaac-ng.exe`. Your Steam folder is not
+   touched.
 3. **Docker** (only the first time): the program uses Docker to build.
    - Windows: press **Install Docker Desktop**, then **Install WSL** if it asks,
      and **Restart Windows** once. Open the program again afterwards.

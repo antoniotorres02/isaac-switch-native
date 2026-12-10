@@ -474,6 +474,9 @@ def build(args) -> int:
 
     exefs = pfs0_section(build_pfs0([("main", nso), ("main.npdm", npdm)]), EXEFS_BLOCK)
     entries = game_entries(args.segs, args.index, args.bundle, args.bench)
+    if args.launcher_art:       # the launch screen's banner and logo (launcher_art.py)
+        for pic in sorted(args.launcher_art.glob("*.rgba")):
+            entries["launcher/" + pic.name] = Blob.file(pic)
     total = sum(b.size for b in entries.values())
     print("program romfs: %d files, %.1f MB" % (len(entries), total / 1048576), flush=True)
     last = [0]
@@ -518,6 +521,7 @@ def main(argv=None) -> int:
     ap.add_argument("--index", type=Path, required=True, help="instance_index.json")
     ap.add_argument("--bundle", type=Path, help="the game's files the index lists (left out in tests)")
     ap.add_argument("--bench", type=Path, help="bench/isaac-bench")
+    ap.add_argument("--launcher-art", type=Path, help="launcher_art.py's output, put in romfs:/launcher")
     ap.add_argument("--icon", type=Path, help="a 256x256 baseline JPEG; one is drawn when absent")
     ap.add_argument("--title-id", type=lambda s: int(s, 16), default=TITLE_ID)
     ap.add_argument("--version", default="0.1.0", help="the display version")

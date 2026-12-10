@@ -12,16 +12,85 @@ T: dict[str, tuple[str, str]] = {
     # ---- the DRM notice: shown before anything else, on every path ----------------
     "drm.title": ("Antes de empezar: el ejecutable sin DRM", "Before you start: the executable without DRM"),
     "drm.body": (
-        "Este programa necesita el ejecutable del juego (isaac-ng.exe) con el DRM de Steam quitado. "
-        "Ese paso NO lo hace este programa, ni explica cómo hacerlo. Si lo haces y cómo es decisión "
-        "y responsabilidad tuya, según la ley que te aplique: compruébala primero.\n\n"
+        "Este programa necesita el ejecutable del juego (isaac-ng.exe) sin el DRM de Steam. Hay dos formas:\n\n"
+        "• Si ya tienes ese fichero, elígelo en el paso 2.\n"
+        "• O pulsa «Quitar el DRM con Steamless…» en el paso 2. Sólo si lo aceptas, el programa descarga "
+        "Steamless, una herramienta de terceros (de atom0s, no de este proyecto: github.com/atom0s/Steamless), "
+        "y la aplica a una copia de tu isaac-ng.exe. Tu carpeta de Steam no se modifica.\n\n"
+        "Quitar el DRM es decisión y responsabilidad tuya, según la ley que te aplique: compruébala primero. "
+        "Hazlo sólo con tu propia copia comprada legalmente, y no compartas el ejecutable sin DRM ni lo que "
+        "se construya con él.\n\n"
         "El fichero tiene que ser exactamente este (SHA-256):\n{sha}",
-        "This program needs the game's executable (isaac-ng.exe) with Steam's DRM removed. "
-        "This program does NOT do that step, nor explain how to do it. Whether and how you do it is your "
-        "decision and your responsibility under the law that applies to you: check it first.\n\n"
+        "This program needs the game's executable (isaac-ng.exe) without Steam's DRM. There are two ways:\n\n"
+        "• If you already have that file, choose it in step 2.\n"
+        "• Or press “Remove the DRM with Steamless…” in step 2. Only if you accept, the program downloads "
+        "Steamless, a third-party tool (by atom0s, not part of this project: github.com/atom0s/Steamless), "
+        "and runs it on a copy of your isaac-ng.exe. Your Steam folder is not changed.\n\n"
+        "Removing the DRM is your decision and your responsibility under the law that applies to you: check "
+        "it first. Do it only with your own, legally bought copy, and do not share the executable without "
+        "DRM nor anything built from it.\n\n"
         "The file has to be exactly this one (SHA-256):\n{sha}"),
-    "drm.short": ("Hace falta el ejecutable SIN el DRM de Steam. Este programa no lo quita.",
-                  "You need the executable WITHOUT Steam's DRM. This program does not remove it."),
+
+    # ---- Steamless: only on the person's request ---------------------------------
+    "steamless.title": ("Quitar el DRM con Steamless", "Remove the DRM with Steamless"),
+    "steamless.confirm": (
+        "Steamless es una herramienta de terceros (de atom0s, no de este proyecto) que quita el DRM "
+        "«SteamStub» de los juegos de Steam.\n\n"
+        "Si aceptas:\n"
+        "• Se descarga Steamless v{version} (unos 600 KB) de su página oficial:\n  {page}\n"
+        "  y se comprueba que es exactamente esa versión.\n"
+        "• Al empezar el build se aplica a una COPIA de {path}, dentro del contenedor. Tu carpeta de Steam "
+        "no se modifica.\n"
+        "• El ejecutable sin DRM se queda en la carpeta de trabajo, en tu ordenador.\n\n"
+        "Al aceptar confirmas que:\n"
+        "• El juego es tuyo, comprado legalmente en Steam.\n"
+        "• Has comprobado que la ley que te aplica te permite hacerlo; la decisión y la responsabilidad son "
+        "tuyas.\n"
+        "• No compartirás el ejecutable sin DRM ni lo que se construya con él.\n\n"
+        "Steamless se distribuye con la licencia {license} ({license_url}).",
+        "Steamless is a third-party tool (by atom0s, not part of this project) that removes the “SteamStub” "
+        "DRM from Steam games.\n\n"
+        "If you accept:\n"
+        "• Steamless v{version} (about 600 KB) is downloaded from its official page:\n  {page}\n"
+        "  and checked to be exactly that version.\n"
+        "• When the build starts it runs on a COPY of {path}, inside the container. Your Steam folder is "
+        "not changed.\n"
+        "• The executable without DRM stays in the work folder, on your computer.\n\n"
+        "By accepting you confirm that:\n"
+        "• The game is yours, legally bought on Steam.\n"
+        "• You have checked that the law that applies to you allows it; the decision and the responsibility "
+        "are yours.\n"
+        "• You will not share the executable without DRM nor anything built from it.\n\n"
+        "Steamless is distributed under the {license} licence ({license_url})."),
+    "steamless.question": ("¿Lo aceptas, y descargo Steamless y lo uso?", "Do you accept, and shall I download Steamless and use it?"),
+    "steamless.no_exe": ("No encuentro el isaac-ng.exe de Steam en {path}. Elige primero la carpeta del juego "
+                         "(paso 1).",
+                         "Steam's isaac-ng.exe is not in {path}. Choose the game's folder first (step 1)."),
+    "steamless.downloading": ("Descargando Steamless de GitHub…", "Downloading Steamless from GitHub…"),
+    "steamless.failed": ("No se ha podido descargar Steamless: {error}", "Steamless could not be downloaded: {error}"),
+    "steamless.bad": ("Lo descargado no es Steamless v{version} tal como se publicó ({error}); no se usa.",
+                      "What was downloaded is not Steamless v{version} as published ({error}); it is not used."),
+    "steamless.unpacking": ("Quitando el DRM de una copia con Steamless…",
+                            "Removing the DRM from a copy with Steamless…"),
+    "steamless.declined": ("No se usa Steamless.", "Steamless is not used."),
+    # the window's notice: the same facts as steamless.confirm, with three ticks to give
+    "steamless.consent.title": ("Antes de quitar el DRM", "Before removing the DRM"),
+    "steamless.consent.body": (
+        "Steamless es una herramienta de otra persona (atom0s), no de este proyecto. Si aceptas, se descarga "
+        "Steamless v{version} (unos 600 KB) de su página oficial ({page}), se comprueba que es exactamente esa "
+        "versión y, al construir, se usa sobre una COPIA de {path}. Tu carpeta de Steam no cambia.",
+        "Steamless is someone else's tool (atom0s), not part of this project. If you accept, Steamless v{version} "
+        "(about 600 KB) is downloaded from its official page ({page}) and checked to be exactly that version, and "
+        "the build runs it on a COPY of {path}. Your Steam folder is not changed."),
+    "steamless.consent.tick": ("Marca las tres para seguir", "Tick all three to go on"),
+    "steamless.consent.own": ("El juego es mío, comprado en Steam.", "The game is mine, bought on Steam."),
+    "steamless.consent.law": ("He mirado que la ley que me aplica me deja hacerlo. Es decisión mía.",
+                              "I checked that the law that applies to me allows it. The decision is mine."),
+    "steamless.consent.share": ("No compartiré el ejecutable sin DRM ni lo que salga de él.",
+                                "I will not share the executable without DRM or anything built from it."),
+    "steamless.consent.licence": ("Licencia de Steamless: {license} ({license_url}).",
+                                  "Steamless licence: {license} ({license_url})."),
+    "steamless.consent.left": ("faltan {n}", "{n} to go"),
 
     # ---- the game folder ------------------------------------------------------------
     "game.not_found": ("No se ha encontrado el juego en Steam. Elige su carpeta a mano (la que contiene "
@@ -54,9 +123,15 @@ T: dict[str, tuple[str, str]] = {
     # ---- the executable --------------------------------------------------------------
     "exe.ok": ("Ejecutable correcto: {path}", "Right executable: {path}"),
     "exe.original": ("Este es el isaac-ng.exe original de Steam, todavía con DRM. Es la versión correcta, "
-                     "pero el build necesita el ejecutable sin DRM (lee el aviso de arriba).",
+                     "pero el build necesita el ejecutable sin DRM: elige ese fichero, o quita el DRM de una "
+                     "copia con Steamless (lee el aviso del principio).",
                      "This is Steam's original isaac-ng.exe, still with DRM. It is the right version, "
-                     "but the build needs the executable without DRM (read the notice above)."),
+                     "but the build needs the executable without DRM: choose that file, or remove the DRM from "
+                     "a copy with Steamless (read the notice at the start)."),
+    "exe.steamless": ("Se usará Steamless v{version} para quitar el DRM de una copia de {path} al empezar el "
+                      "build (lo elegiste tú).",
+                      "Steamless v{version} will remove the DRM from a copy of {path} when the build starts "
+                      "(your choice)."),
     "exe.retired": ("Este ejecutable es de la v{got}, que ya no se puede construir. Actualiza el juego en Steam "
                     "(v{version}) y usa el ejecutable nuevo.",
                     "This executable is from v{got}, which can no longer be built. Update the game in Steam "
@@ -66,10 +141,12 @@ T: dict[str, tuple[str, str]] = {
                   "This is not the file the build needs.\nIt has SHA-256 {got}\nand it must be {want} (v{version}).\n"
                   "Another game version, or a file that differs in a single byte, cannot work."),
     "exe.folder": ("{path} es una carpeta; elige el fichero .exe.", "{path} is a folder; choose the .exe file."),
-    "exe.missing": ("Elige el ejecutable sin DRM.", "Choose the executable without DRM."),
+    "exe.missing": ("Elige el ejecutable sin DRM, o quita el DRM de una copia con Steamless.",
+                    "Choose the executable without DRM, or remove the DRM from a copy with Steamless."),
     "exe.searching": ("Buscando en Descargas, Escritorio, Documentos y la carpeta del juego…",
                       "Looking in Downloads, Desktop, Documents and the game's folder…"),
-    "exe.not_found": ("No lo he encontrado. Elígelo con «Elegir…».", "Not found. Choose it with “Choose…”."),
+    "exe.not_found": ("No lo he encontrado. Elígelo con «Elegir…», o quita el DRM de una copia con Steamless.",
+                      "Not found. Choose it with “Choose…”, or remove the DRM from a copy with Steamless."),
     "exe.suggested": ("Posibles ficheros encontrados: {n}. Despliega la lista de arriba para elegir uno.",
                       "Possible files found: {n}. Open the list above to pick one."),
     "game.others": ("Hay {n} instalaciones del juego: puedes elegir otra en la lista.",
@@ -176,6 +253,15 @@ T: dict[str, tuple[str, str]] = {
 
     # ---- the window --------------------------------------------------------------------
     "app.title": ("Isaac Switch Builder", "Isaac Switch Builder"),
+    "app.subtitle": ("construye el juego", "builds the game"),
+    "step.game": ("El juego", "The game"),
+    "step.exe": ("El ejecutable", "The executable"),
+    "step.docker": ("Docker", "Docker"),
+    "step.ready": ("Preparado", "Ready"),
+    "step.build": ("Construyendo", "Building"),
+    "step.done": ("¡Hecho!", "Done!"),
+    "btn.no_thanks": ("No, gracias", "No, thanks"),
+    "btn.accept": ("Acepto", "I accept"),
     "nav.back": ("← Atrás", "← Back"),
     "nav.next": ("Siguiente →", "Next →"),
     "nav.report": ("Copiar informe", "Copy report"),
@@ -183,6 +269,7 @@ T: dict[str, tuple[str, str]] = {
     "nav.quit_running": ("El build sigue en marcha. ¿Pararlo y salir? Podrás continuar luego desde donde iba.",
                          "The build is still running. Stop it and quit? You can carry on later from where it was."),
     "btn.choose": ("Elegir…", "Choose…"),
+    "btn.steamless": ("Quitar el DRM con Steamless…", "Remove the DRM with Steamless…"),
     "btn.search": ("Buscar automáticamente", "Search automatically"),
     "btn.check_again": ("Comprobar de nuevo", "Check again"),
     "btn.install_docker": ("Instalar Docker Desktop", "Install Docker Desktop"),
@@ -215,9 +302,18 @@ T: dict[str, tuple[str, str]] = {
                         "Repentance+) installed through Steam."),
     "page.game.folder": ("Carpeta del juego:", "Game folder:"),
     "page.exe": ("2. El ejecutable sin DRM", "2. The executable without DRM"),
-    "page.exe.intro": ("Elige el fichero .exe sin DRM. Puede llamarse como quieras; se comprueba por su "
-                       "contenido.",
-                       "Choose the .exe without DRM. Its name does not matter; it is checked by its content."),
+    "page.exe.intro": ("Hace falta el isaac-ng.exe sin el DRM de Steam. Se reconoce por su contenido, así que "
+                       "puede llamarse como quieras.",
+                       "The build needs isaac-ng.exe without Steam's DRM. It is checked by its content, so its "
+                       "name does not matter."),
+    "exe.have.title": ("Ya lo tengo", "I already have it"),
+    "exe.have.body": ("Elige el fichero. Si lo sacaste tú antes, sirve.", "Choose the file. One you made before "
+                      "works too."),
+    "exe.steamless.title": ("Quítale el DRM con Steamless", "Remove the DRM with Steamless"),
+    "exe.steamless.body": ("Saca una copia sin DRM del isaac-ng.exe de tu Steam. Tu carpeta de Steam no cambia.",
+                           "Makes a copy without DRM from your Steam's isaac-ng.exe. Your Steam folder is not "
+                           "changed."),
+    "exe.checked": ("Comprobado", "Checked"),
     "page.docker": ("3. Docker", "3. Docker"),
     "page.docker.intro": ("Docker trae todas las herramientas del build (compiladores…) a la versión "
                           "exacta con la que se probó. No se instala nada más en tu ordenador, y el build "
@@ -234,10 +330,12 @@ T: dict[str, tuple[str, str]] = {
     "page.options.advanced": ("Opciones avanzadas", "Advanced options"),
     "page.options.steam": ("Incluir Steam Cloud (sincronizar partidas desde la consola)",
                            "Include Steam Cloud (sync saves from the console)"),
-    "page.options.steam_warning": ("La consola se conecta a Steam como un cliente NO oficial, con un token que "
-                                   "queda en texto plano en la SD. Lee STEAM-CLOUD.md antes de activarlo.",
-                                   "The console signs in to Steam as an UNOFFICIAL client, with a token kept in "
-                                   "plain text on the SD card. Read STEAM-CLOUD.md before turning it on."),
+    "page.options.steam_warning": ("Al abrir el juego, la consola baja tus partidas de Steam Cloud y las sube al "
+                                   "salir. Se conecta como un cliente NO oficial, con un token en texto plano en la "
+                                   "SD (STEAM-CLOUD.md). Desmárcalo para dejarlo fuera.",
+                                   "When the game opens the console downloads your saves from Steam Cloud, and "
+                                   "uploads them when you quit. It signs in as an UNOFFICIAL client, with a token "
+                                   "kept in plain text on the SD card (STEAM-CLOUD.md). Untick to leave it out."),
     "page.options.jobs": ("Trabajos de compilación (vacío = automático):", "Compile jobs (empty = automatic):"),
     "page.options.volume": ("Los ficheros de trabajo (~4 GB) se guardan en un volumen de Docker; el resultado se "
                             "copia a esta carpeta.",
@@ -255,6 +353,10 @@ T: dict[str, tuple[str, str]] = {
                           "The build stopped: {message}\nYou can retry: it carries on from that stage. If it fails "
                           "again, “Copy report” and ask for help with it."),
     "page.build.problems": ("El contenedor no puede empezar:", "The container cannot start:"),
+    "page.build.leave": ("Puedes dejarlo trabajando: el ordenador no se dormirá. Si lo paras, sigue luego desde "
+                         "esta fase.",
+                         "You can leave it working: the computer will not sleep. If you stop it, it carries on "
+                         "later from this stage."),
     "page.result": ("6. ¡Hecho!", "6. Done!"),
     "page.result.intro": ("El instalador y el juego están en:", "The installer and the game are in:"),
     "page.result.hash": ("Huella del juego construido (SHA-256): {sha}", "Fingerprint of the built game (SHA-256): {sha}"),
@@ -274,6 +376,7 @@ T: dict[str, tuple[str, str]] = {
                           "Do not share the installed game or that folder: they hold the executable's image and the game's "
                           "files. Everyone has to build their own."),
     "page.result.sd": ("Tarjeta SD:", "SD card:"),
+    "page.result.console": ("En la consola", "On the console"),
     "page.result.no_sd": ("No veo ninguna tarjeta. Métela y pulsa «Actualizar», o elige la carpeta a mano.",
                           "No card found. Insert it and press “Refresh”, or choose the folder by hand."),
     "page.result.not_switch": ("{path} no parece la SD de una Switch con homebrew (no tiene atmosphere/ ni "
