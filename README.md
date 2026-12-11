@@ -34,12 +34,12 @@ purchased copy of the game, and you build everything yourself from it.
 short: download one program, click through its six pages, copy the result to the SD
 card, and run the installer on the Switch. Or watch it (captions, no voice):
 
-| Windows (9 min) | Linux (7 min) |
+| Windows (12 min) | Linux (7 min) |
 | --- | --- |
 | [![Install tutorial, Windows](docs/tutorial/thumb-windows-en.jpg)](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-windows-en.mp4) | [![Install tutorial, Linux](docs/tutorial/thumb-linux-en.jpg)](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-linux-en.mp4) |
-| [English](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-windows-en.mp4) · [Español](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-windows-es.mp4) | [English](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-linux-en.mp4) · [Español](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-linux-es.mp4) |
+| [English](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-windows-en.mp4) | [English](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-linux-en.mp4) |
 
-All four videos are also on the [tutorial page](https://github.com/antoniotorres02/isaac-switch-native/releases/tag/tutorial).
+Both videos are also on the [tutorial page](https://github.com/antoniotorres02/isaac-switch-native/releases/tag/tutorial). (Spanish version in preparation.)
 
 Where things go on the SD card once it is installed:
 

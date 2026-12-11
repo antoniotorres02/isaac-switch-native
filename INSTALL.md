@@ -8,13 +8,14 @@ menu". No programming needed: one program does the work and you click buttons.
 ## Watch it first
 
 Two short videos show every click, with captions and no voice. They show version
-0.2.5: the window looks different now, and it can also remove the DRM with
-Steamless (step 2 below).
+0.2.6, with the current window and removing the DRM with Steamless (step 2
+below). The videos are in English with captions; a Spanish version is in
+preparation.
 
-| | English | Español |
-| --- | --- | --- |
-| **Windows** (9 min) | [Watch / download](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-windows-en.mp4) | [Ver / descargar](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-windows-es.mp4) |
-| **Linux** (7 min) | [Watch / download](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-linux-en.mp4) | [Ver / descargar](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-linux-es.mp4) |
+| | English |
+| --- | --- |
+| **Windows** (12 min) | [Watch / download](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-windows-en.mp4) |
+| **Linux** (7 min) | [Watch / download](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-linux-en.mp4) |
 
 ## What you need
 

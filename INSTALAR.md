@@ -9,13 +9,14 @@ botones.
 ## Míralo primero
 
 Dos vídeos cortos enseñan cada clic, con rótulos y sin voz. Son de la versión
-0.2.5: la ventana ahora se ve distinta y además puede quitar el DRM con
-Steamless (paso 2, más abajo).
+0.2.6, con la ventana actual y quitando el DRM con Steamless (paso 2, más
+abajo). Los vídeos están en inglés con rótulos; la versión en español está en
+preparación.
 
-| | Español | English |
-| --- | --- | --- |
-| **Windows** (9 min) | [Ver / descargar](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-windows-es.mp4) | [Watch / download](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-windows-en.mp4) |
-| **Linux** (7 min) | [Ver / descargar](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-linux-es.mp4) | [Watch / download](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-linux-en.mp4) |
+| | English |
+| --- | --- |
+| **Windows** (12 min) | [Watch / download](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-windows-en.mp4) |
+| **Linux** (7 min) | [Watch / download](https://github.com/antoniotorres02/isaac-switch-native/releases/download/tutorial/tutorial-linux-en.mp4) |
 
 ## Qué necesitas
 
