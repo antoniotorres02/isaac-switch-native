@@ -89,11 +89,23 @@ void isaac_native_window_close(void) {
     g_win = NULL;
 }
 
-/* The first GLFW gamepad (SDL mapping, Xbox layout) as XINPUT_STATE. */
+/* XInput slot N: a scripted pad (ISAAC_PADS, native_input.c) or else GLFW
+ * gamepad N+1 (SDL mapping, Xbox layout) as XINPUT_STATE. With a window the
+ * four slots are plugged in from the start, idle without a gamepad: the game
+ * only sets up the pads it finds when it starts (native_switch.c, players). */
+int isaac_native_script_pad(int slot, uint8_t *out);
 int isaac_native_pad_state(int slot, uint8_t *out) {
+    if (isaac_native_script_pad(slot, out)) return 1;
+    if (slot < 0 || slot > 3 || !g_win) return 0;
+    static uint32_t packet[4];
     GLFWgamepadstate st;
-    if (slot != 0 || !g_win || !glfwJoystickIsGamepad(GLFW_JOYSTICK_1) ||
-        !glfwGetGamepadState(GLFW_JOYSTICK_1, &st)) return 0;
+    int jid = GLFW_JOYSTICK_1 + slot;
+    if (!glfwJoystickIsGamepad(jid) || !glfwGetGamepadState(jid, &st)) {
+        memset(out, 0, 16);
+        ++packet[slot];
+        memcpy(out, &packet[slot], 4);
+        return 1;
+    }
     static const struct { int b; uint16_t bit; } BTN[] = {
         {GLFW_GAMEPAD_BUTTON_DPAD_UP, 0x0001}, {GLFW_GAMEPAD_BUTTON_DPAD_DOWN, 0x0002},
         {GLFW_GAMEPAD_BUTTON_DPAD_LEFT, 0x0004}, {GLFW_GAMEPAD_BUTTON_DPAD_RIGHT, 0x0008},
@@ -106,9 +118,8 @@ int isaac_native_pad_state(int slot, uint8_t *out) {
     uint16_t w = 0;
     for (size_t i = 0; i < sizeof BTN / sizeof BTN[0]; ++i)
         if (st.buttons[BTN[i].b]) w |= BTN[i].bit;
-    static uint32_t packet;
-    ++packet;
-    memcpy(out + 0, &packet, 4);
+    ++packet[slot];
+    memcpy(out + 0, &packet[slot], 4);
     memcpy(out + 4, &w, 2);
     out[6] = (uint8_t)((st.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER] + 1.0f) * 127.5f);
     out[7] = (uint8_t)((st.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] + 1.0f) * 127.5f);

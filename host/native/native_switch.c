@@ -12,8 +12,8 @@
  *
  * Interactive: a launch screen first (the Steam Cloud pull and a Play button,
  * native_launcher.c; settings.ini launcher=0 skips it), then the game runs
- * until it exits or HOME closes it; the pad is
- * reported to the game's own XInput path. Face buttons go by position in play
+ * until it exits or HOME closes it; each controller is reported to the
+ * game's own XInput path as one player (local co-op, see "players"). Face buttons go by position in play
  * (the top one is Xbox Y, so shooting follows the layout) and by label in the
  * menus (A accepts, B goes back; settings.ini a_accepts=0 keeps them by
  * position); holding + in play restarts the run. settings.ini switch_glyphs
@@ -93,22 +93,27 @@ const char *isaac_switch_game_files_label(void) {
     return g_installed ? "inside the installed title" : ROOT "/guest";
 }
 
-/* ---- pad -> XINPUT_STATE -------------------------------------------------- */
+/* ---- pads -> XINPUT_STATE -------------------------------------------------- */
 
-static PadState g_pad;
+static PadState g_pad;              /* the launch screen's: handheld + player 1 */
 static int g_pad_ready;
-static uint32_t g_packet;
 
 /* When HOME -> Close asked the game to quit (see appletLockExit in main). */
 static uint64_t g_exit_tick;
 
+static void players_update(void);
+static void vpads_frame(unsigned frame);
+
 void isaac_native_frame_hook(unsigned n) {
-    (void)n;
     if (!appletMainLoop()) {
         if (!g_exit_tick) g_exit_tick = armGetSystemTick();
         isaac_native_request_quit();
     }
-    if (g_pad_ready) padUpdate(&g_pad);
+    if (g_pad_ready) {
+        padUpdate(&g_pad);
+        players_update();
+        vpads_frame(n);
+    }
 }
 
 /* Milliseconds since HOME -> Close, 0 when it was not used. */
@@ -150,7 +155,6 @@ static const struct { u64 sw; uint16_t play, menu, mcm_label, mcm_place; } FACE[
     { HidNpadButton_Y, 0x4000, 0x8000, 0x1000, 0x1000 },   /* left:   X / Y          */
     { HidNpadButton_X, 0x8000, 0x4000, 0x8000, 0x8000 },   /* top:    Y / X          */
 };
-static uint16_t g_face[4];
 
 /* + in play: a tap pauses (START, sent on release), holding it restarts the
  * run through the game's own restart key, R held (measured on PC: a restart
@@ -327,13 +331,449 @@ static void settings_set(const char *key, int value) {
 }
 #define PLUS_TAP_MS 400
 
+/* ---- players ----------------------------------------------------------------
+ * Local co-op: the game polls XInput slots 0..3 and a second, third or fourth
+ * controller joins a run with + (START, the game's JoinMultiplayer). Each slot
+ * is one Switch controller (npad): the handheld console, a Pro Controller, a
+ * pair of Joy-Con or a single Joy-Con held sideways.
+ *
+ * The four slots are plugged in from the start, idle until a controller takes
+ * one: the game only sets up a pad it finds when it starts (measured on PC: a
+ * slot that appears later logs "Gamepad Connected:" and nothing else, and its
+ * buttons never reach a menu or a run). A controller keeps its slot while it
+ * is connected; a new one takes first a slot whose controller went away (so
+ * pulling the Joy-Con off the console, handheld -> pair, stays player 1, and
+ * a controller that comes back is its player again) and else the lowest
+ * unused one.
+ *
+ * Detached Joy-Con start as a pair, one player, as on the console. SL+SR on
+ * one of them splits the pair into two players, each holding one Joy-Con
+ * sideways (the gesture of the console's own controller screen); holding L
+ * (or ZL) on a single left one and R (or ZR) on a single right one together
+ * joins them again. Pairs split here are joined back when the game closes. */
+#define MAX_PLAYERS 4
+#define NPADS 5
+#define MERGE_HOLD_MS 600
+static const HidNpadIdType NPAD_IDS[NPADS] = {
+    HidNpadIdType_Handheld, HidNpadIdType_No1, HidNpadIdType_No2, HidNpadIdType_No3, HidNpadIdType_No4,
+};
+static PadState g_npad[NPADS];
+static u64 g_npad_latch[NPADS];     /* held when it took a slot: ignored until let go */
+static struct player {
+    int npad;                       /* index in NPAD_IDS, -1: nobody */
+    uint64_t lost;                  /* when its controller went away, 0 while there */
+    uint16_t face[4];
+    uint32_t packet;
+    uint64_t joining;               /* + pressed in a run: the join wheel, until A or B */
+    int plus_down;
+} g_player[MAX_PLAYERS] = { {.npad = -1}, {.npad = -1}, {.npad = -1}, {.npad = -1} };
+static struct { HidNpadIdType a, b; } g_split[MAX_PLAYERS];
+static int g_nsplit;
+static uint64_t g_gesture_quiet, g_merge_since;
+static int g_vpads;                 /* ISAAC_VPADS: 1 on, -1 hiddbg failed */
+
+static uint64_t now_ms(void);
+void isaac_native_stage(const char *fmt, ...);
+
+static int npad_index(HidNpadIdType id) {
+    for (int i = 0; i < NPADS; ++i) if (NPAD_IDS[i] == id) return i;
+    return -1;
+}
+
+static const char *style_name(u32 st) {
+    if (st & HidNpadStyleTag_NpadHandheld) return "handheld";
+    if (st & HidNpadStyleTag_NpadFullKey) return "Pro Controller";
+    if (st & HidNpadStyleTag_NpadJoyDual) return "Joy-Con pair";
+    if (st & HidNpadStyleTag_NpadJoyLeft) return "left Joy-Con (sideways)";
+    if (st & HidNpadStyleTag_NpadJoyRight) return "right Joy-Con (sideways)";
+    return "controller";
+}
+
+static void pads_init(void) {
+    padConfigureInput(MAX_PLAYERS, HidNpadStyleSet_NpadStandard);
+    /* a single Joy-Con is held sideways: the console turns its stick */
+    hidSetNpadJoyHoldType(HidNpadJoyHoldType_Horizontal);
+    padInitializeDefault(&g_pad);
+    for (int i = 0; i < NPADS; ++i) padInitialize(&g_npad[i], NPAD_IDS[i]);
+    g_pad_ready = 1;
+}
+
+/* SL+SR on a Joy-Con of a pair: the pair becomes two players. The one that
+ * pressed moves to a new controller number, the other keeps this player. */
+static void gesture_split(int i, u64 b, uint64_t now) {
+    const u64 lsl = HidNpadButton_LeftSL | HidNpadButton_LeftSR;
+    const u64 rsl = HidNpadButton_RightSL | HidNpadButton_RightSR;
+    int left = (b & lsl) == lsl, right = (b & rsl) == rsl;
+    if (!left && !right) return;
+    HidNpadIdType id = NPAD_IDS[i], dest = id;
+    bool moved = false;
+    Result rc = hidSetNpadJoyAssignmentModeSingleWithDestination(
+        id, left ? HidNpadJoyDeviceType_Right : HidNpadJoyDeviceType_Left, &moved, &dest);
+    isaac_native_stage("pads: SL+SR on the %s Joy-Con of npad %d: split rc=0x%x moved=%d to npad %d",
+                       left ? "left" : "right", (int)id, rc, (int)moved, (int)dest);
+    fprintf(stderr, "[pads] split npad %d (%s pressed) rc=0x%x moved=%d dest=%d\n",
+            (int)id, left ? "left" : "right", rc, (int)moved, (int)dest);
+    g_gesture_quiet = now + 1000;
+    if (R_SUCCEEDED(rc) && moved) {
+        /* the half that moved lands on a number still in pair mode, a pair
+         * with one Joy-Con (measured with hiddbg): make it single too */
+        Result rc2 = hidSetNpadJoyAssignmentModeSingle(dest, left ? HidNpadJoyDeviceType_Left
+                                                                  : HidNpadJoyDeviceType_Right);
+        isaac_native_stage("pads: npad %d single rc=0x%x", (int)dest, rc2);
+        fprintf(stderr, "[pads] npad %d single rc=0x%x\n", (int)dest, rc2);
+        if (g_nsplit < MAX_PLAYERS) {
+            g_split[g_nsplit].a = id;
+            g_split[g_nsplit].b = dest;
+            ++g_nsplit;
+        }
+    }
+    /* what is held now reaches the game only once let go */
+    g_npad_latch[i] = ~0ull;
+    int d = npad_index(dest);
+    if (d >= 0) g_npad_latch[d] = ~0ull;
+}
+
+/* L/ZL on a single left Joy-Con and R/ZR on a single right one, both held
+ * MERGE_HOLD_MS: one pair again, on the lower player's controller. */
+static void gesture_merge(uint64_t now) {
+    int l = -1, r = -1;
+    for (int i = 1; i < NPADS; ++i) {
+        if (!padIsConnected(&g_npad[i])) continue;
+        u32 st = padGetStyleSet(&g_npad[i]);
+        u64 b = padGetButtons(&g_npad[i]);
+        if ((st & HidNpadStyleTag_NpadJoyLeft) && !(st & HidNpadStyleTag_NpadJoyDual) &&
+            (b & (HidNpadButton_L | HidNpadButton_ZL))) l = i;
+        if ((st & HidNpadStyleTag_NpadJoyRight) && !(st & HidNpadStyleTag_NpadJoyDual) &&
+            (b & (HidNpadButton_R | HidNpadButton_ZR))) r = i;
+    }
+    if (l < 0 || r < 0) { g_merge_since = 0; return; }
+    if (!g_merge_since) { g_merge_since = now; return; }
+    if (now - g_merge_since < MERGE_HOLD_MS) return;
+    g_merge_since = 0;
+    int pl = MAX_PLAYERS, pr = MAX_PLAYERS;
+    for (int p = 0; p < MAX_PLAYERS; ++p) {
+        if (g_player[p].npad == l) pl = p;
+        if (g_player[p].npad == r) pr = p;
+    }
+    HidNpadIdType a = NPAD_IDS[pl <= pr ? l : r], b = NPAD_IDS[pl <= pr ? r : l];
+    Result rc = hidMergeSingleJoyAsDualJoy(a, b);
+    isaac_native_stage("pads: L+R on single Joy-Con npads %d and %d: joined rc=0x%x", (int)a, (int)b, rc);
+    fprintf(stderr, "[pads] merge npads %d+%d rc=0x%x\n", (int)a, (int)b, rc);
+    g_gesture_quiet = now + 1000;
+    g_npad_latch[l] = g_npad_latch[r] = ~0ull;
+}
+
+static void players_update(void) {
+    uint64_t now = now_ms();
+    for (int i = 0; i < NPADS; ++i) {
+        padUpdate(&g_npad[i]);
+        g_npad_latch[i] &= padGetButtons(&g_npad[i]);
+    }
+    int taken[NPADS] = {0};
+    for (int p = 0; p < MAX_PLAYERS; ++p) {
+        struct player *pl = &g_player[p];
+        if (pl->npad < 0) continue;
+        if (padIsConnected(&g_npad[pl->npad])) {
+            if (pl->lost) isaac_native_stage("pads: player %d back on npad %d", p + 1, (int)NPAD_IDS[pl->npad]);
+            pl->lost = 0;
+            taken[pl->npad] = 1;
+        } else if (!pl->lost) {
+            pl->lost = now ? now : 1;
+            isaac_native_stage("pads: player %d lost npad %d", p + 1, (int)NPAD_IDS[pl->npad]);
+            fprintf(stderr, "[pads] player %d lost npad %d\n", p + 1, (int)NPAD_IDS[pl->npad]);
+        }
+    }
+    for (int i = 0; i < NPADS; ++i) {
+        if (taken[i] || !padIsConnected(&g_npad[i])) continue;
+        /* a slot whose controller went away first, else the lowest unused one */
+        int slot = -1;
+        for (int p = 0; p < MAX_PLAYERS && slot < 0; ++p) if (g_player[p].npad >= 0 && g_player[p].lost) slot = p;
+        for (int p = 0; p < MAX_PLAYERS && slot < 0; ++p) if (g_player[p].npad < 0) slot = p;
+        if (slot < 0) continue;
+        g_player[slot].npad = i;
+        g_player[slot].lost = 0;
+        memset(g_player[slot].face, 0, sizeof g_player[slot].face);
+        g_npad_latch[i] = padGetButtons(&g_npad[i]);
+        taken[i] = 1;
+        u32 st = padGetStyleSet(&g_npad[i]);
+        isaac_native_stage("pads: player %d is npad %d, %s", slot + 1, (int)NPAD_IDS[i], style_name(st));
+        fprintf(stderr, "[pads] player %d = npad %d (%s)\n", slot + 1, (int)NPAD_IDS[i], style_name(st));
+    }
+    if (now < g_gesture_quiet) return;
+    for (int i = 1; i < NPADS; ++i) {
+        if (!padIsConnected(&g_npad[i])) continue;
+        if (padGetStyleSet(&g_npad[i]) & HidNpadStyleTag_NpadJoyDual) {
+            gesture_split(i, padGetButtons(&g_npad[i]), now);
+            if (now < g_gesture_quiet) return;
+        }
+    }
+    gesture_merge(now);
+}
+
+/* ---- virtual controllers for tests (ISAAC_VPADS) -----------------------------
+ * Joy-Con and Pro Controllers that exist only on the console's debug HID
+ * service (hiddbg), for testing co-op without the controllers, say on a Switch
+ * Lite. They go through the system like real ones (npad numbers, pairs, the
+ * horizontal hold), so the players code above sees what it would see.
+ *   ISAAC_VPADS="frame:dev:what[:hold],..."   dev 0..3
+ * what: left / right / pro plugs a device in, unplug takes it away; a button
+ * (a b x y l r zl zr plus minus ls rs up down dleft dright sl sr, SL/SR on
+ * that Joy-Con's own rail) or its stick pushed (sup sdown sleft sright, the
+ * Joy-Con's own axes) is held `hold` frames (default 6); split does what SL+SR
+ * does to a pair (hiddbg cannot press SL/SR: measured, they never reach the
+ * npad). ISAAC_VPADS=@<file> reads the items from a file, one per line, where
+ * a line shots=... sets ISAAC_NATIVE_SHOTS (a launch's arguments are cut at a
+ * few hundred bytes). Every npad's state is printed when it changes. Needs
+ * hid:dbg (homebrew through hbloader has it). */
+#define VPADS 4
+static struct vpad_ev { int frame, dev, to; int what; u64 bits; s32 sx, sy; } *g_vev;
+static size_t g_nvev;
+static struct { HiddbgHdlsHandle h; int type; int on; HiddbgHdlsState last; } g_vdev[VPADS];
+static HiddbgHdlsSessionId g_vsess;
+static void *g_vwork;
+enum { VP_LEFT = 1, VP_RIGHT, VP_PRO, VP_UNPLUG, VP_BUTTON, VP_STICK, VP_SPLIT };
+#define VP_SL (1ull << 63)               /* that Joy-Con's own SL / SR */
+#define VP_SR (1ull << 62)
+
+static void vpads_init(const char *spec) {
+    static const struct { const char *name; int what; u64 bits; s32 sx, sy; } N[] = {
+        {"left", VP_LEFT, 0, 0, 0}, {"right", VP_RIGHT, 0, 0, 0}, {"pro", VP_PRO, 0, 0, 0},
+        {"unplug", VP_UNPLUG, 0, 0, 0},
+        {"a", VP_BUTTON, HidNpadButton_A, 0, 0}, {"b", VP_BUTTON, HidNpadButton_B, 0, 0},
+        {"x", VP_BUTTON, HidNpadButton_X, 0, 0}, {"y", VP_BUTTON, HidNpadButton_Y, 0, 0},
+        {"l", VP_BUTTON, HidNpadButton_L, 0, 0}, {"r", VP_BUTTON, HidNpadButton_R, 0, 0},
+        {"zl", VP_BUTTON, HidNpadButton_ZL, 0, 0}, {"zr", VP_BUTTON, HidNpadButton_ZR, 0, 0},
+        {"plus", VP_BUTTON, HidNpadButton_Plus, 0, 0}, {"minus", VP_BUTTON, HidNpadButton_Minus, 0, 0},
+        {"ls", VP_BUTTON, HidNpadButton_StickL, 0, 0}, {"rs", VP_BUTTON, HidNpadButton_StickR, 0, 0},
+        {"up", VP_BUTTON, HidNpadButton_Up, 0, 0}, {"down", VP_BUTTON, HidNpadButton_Down, 0, 0},
+        {"dleft", VP_BUTTON, HidNpadButton_Left, 0, 0}, {"dright", VP_BUTTON, HidNpadButton_Right, 0, 0},
+        {"sl", VP_BUTTON, VP_SL, 0, 0}, {"sr", VP_BUTTON, VP_SR, 0, 0}, {"split", VP_SPLIT, 0, 0, 0},
+        {"sup", VP_STICK, 0, 0, JOYSTICK_MAX}, {"sdown", VP_STICK, 0, 0, JOYSTICK_MIN},
+        {"sleft", VP_STICK, 0, JOYSTICK_MIN, 0}, {"sright", VP_STICK, 0, JOYSTICK_MAX, 0},
+    };
+    /* @file: the items one per line or comma-separated (a launch's arguments
+     * are short); a line shots=... sets ISAAC_NATIVE_SHOTS */
+    char *copy = NULL, *save = NULL;
+    if (spec[0] == '@') {
+        FILE *fp = fopen(spec + 1, "r");
+        char line[512];
+        size_t len = 0;
+        copy = calloc(1, 1);
+        while (fp && copy && fgets(line, sizeof line, fp)) {
+            line[strcspn(line, "\r\n")] = 0;
+            if (!strncmp(line, "shots=", 6)) { setenv("ISAAC_NATIVE_SHOTS", line + 6, 1); continue; }
+            if (line[0] == '#' || !line[0]) continue;
+            char *t = realloc(copy, len + strlen(line) + 2);
+            if (!t) break;
+            copy = t;
+            len += (size_t)sprintf(copy + len, "%s,", line);
+        }
+        if (fp) fclose(fp);
+        else fprintf(stderr, "[vpads] cannot open %s\n", spec + 1);
+    } else {
+        copy = strdup(spec);
+    }
+    if (!copy) return;
+    for (char *item = strtok_r(copy, ",", &save); item; item = strtok_r(NULL, ",", &save)) {
+        char *f[4] = {0}, *s2 = NULL;
+        int n = 0;
+        for (char *q = strtok_r(item, ":", &s2); q && n < 4; q = strtok_r(NULL, ":", &s2)) f[n++] = q;
+        size_t k = 0;
+        while (n >= 3 && k < sizeof N / sizeof N[0] && strcmp(N[k].name, f[2])) ++k;
+        int dev = n >= 3 ? atoi(f[1]) : -1;
+        if (dev < 0 || dev >= VPADS || k == sizeof N / sizeof N[0]) {
+            fprintf(stderr, "[vpads] bad item '%s'\n", item);
+            continue;
+        }
+        struct vpad_ev *t = realloc(g_vev, (g_nvev + 1) * sizeof *g_vev);
+        if (!t) break;
+        g_vev = t;
+        int hold = f[3] ? atoi(f[3]) : 6;
+        g_vev[g_nvev++] = (struct vpad_ev){ atoi(f[0]), dev, atoi(f[0]) + (hold < 1 ? 1 : hold),
+                                            N[k].what, N[k].bits, N[k].sx, N[k].sy };
+    }
+    free(copy);
+    Result rc = hiddbgInitialize();
+    if (R_SUCCEEDED(rc)) {
+        g_vwork = aligned_alloc(0x1000, 0x1000);
+        rc = g_vwork ? hiddbgAttachHdlsWorkBuffer(&g_vsess, g_vwork, 0x1000) : MAKERESULT(Module_Libnx, LibnxError_OutOfMemory);
+    }
+    /* the console keeps Joy-Con assignments between programs: start from pairs */
+    for (int i = 1; i < NPADS; ++i) hidSetNpadJoyAssignmentModeDual(NPAD_IDS[i]);
+    isaac_native_stage("vpads: %zu events, hiddbg rc=0x%x", g_nvev, rc);
+    fprintf(stderr, "[vpads] %zu events, hiddbg rc=0x%x\n", g_nvev, rc);
+    g_vpads = R_SUCCEEDED(rc) ? 1 : -1;
+}
+
+static void vpads_plug(int d, int what) {
+    HiddbgHdlsDeviceInfo info = {0};
+    info.deviceType = what == VP_LEFT ? HidDeviceType_JoyLeft2 : what == VP_RIGHT ? HidDeviceType_JoyRight1
+                                                                                  : HidDeviceType_FullKey3;
+    info.npadInterfaceType = HidNpadInterfaceType_Bluetooth;
+    info.singleColorBody = what == VP_LEFT ? 0xFFFFC80A : what == VP_RIGHT ? 0xFF3C5AFF : 0xFF323232;
+    info.singleColorButtons = 0xFF000000;
+    info.colorLeftGrip = info.colorRightGrip = info.singleColorBody;
+    Result rc = hiddbgAttachHdlsVirtualDevice(&g_vdev[d].h, &info);
+    g_vdev[d].type = what;
+    g_vdev[d].on = R_SUCCEEDED(rc);
+    memset(&g_vdev[d].last, 0xff, sizeof g_vdev[d].last);
+    isaac_native_stage("vpads: device %d plugged in as %s rc=0x%x", d,
+                       what == VP_LEFT ? "left Joy-Con" : what == VP_RIGHT ? "right Joy-Con" : "Pro Controller", rc);
+    fprintf(stderr, "[vpads] device %d type %d rc=0x%x\n", d, what, rc);
+}
+
+static void vpads_frame(unsigned frame) {
+    if (g_vpads <= 0) return;
+    HiddbgHdlsState st[VPADS];
+    memset(st, 0, sizeof st);
+    for (size_t i = 0; i < g_nvev; ++i) {
+        struct vpad_ev *e = &g_vev[i];
+        if ((e->what == VP_LEFT || e->what == VP_RIGHT || e->what == VP_PRO) && (int)frame == e->frame) {
+            if (!g_vdev[e->dev].on) vpads_plug(e->dev, e->what);
+        } else if (e->what == VP_UNPLUG && (int)frame == e->frame && g_vdev[e->dev].on) {
+            Result rc = hiddbgDetachHdlsVirtualDevice(g_vdev[e->dev].h);
+            g_vdev[e->dev].on = 0;
+            isaac_native_stage("vpads: device %d unplugged rc=0x%x", e->dev, rc);
+        } else if (e->what == VP_SPLIT && (int)frame == e->frame) {
+            /* hiddbg drops SL/SR (bits 20-27 of its state are masked): do what
+             * SL+SR on this pair's left Joy-Con does */
+            for (int i = 1; i < NPADS; ++i)
+                if (padIsConnected(&g_npad[i]) && (padGetStyleSet(&g_npad[i]) & HidNpadStyleTag_NpadJoyDual)) {
+                    gesture_split(i, HidNpadButton_LeftSL | HidNpadButton_LeftSR, now_ms());
+                    break;
+                }
+        } else if ((int)frame >= e->frame && (int)frame < e->to) {
+            HiddbgHdlsState *s = &st[e->dev];
+            if (e->what == VP_BUTTON) {
+                u64 b = e->bits;
+                int left = g_vdev[e->dev].type == VP_LEFT;
+                if (b == VP_SL) b = left ? HidNpadButton_LeftSL : HidNpadButton_RightSL;
+                if (b == VP_SR) b = left ? HidNpadButton_LeftSR : HidNpadButton_RightSR;
+                s->buttons |= b;
+            } else if (e->what == VP_STICK) {
+                HidAnalogStickState *a = g_vdev[e->dev].type == VP_RIGHT ? &s->analog_stick_r : &s->analog_stick_l;
+                if (e->sx) a->x = e->sx;
+                if (e->sy) a->y = e->sy;
+            }
+        }
+    }
+    for (int d = 0; d < VPADS; ++d) {
+        if (!g_vdev[d].on) continue;
+        st[d].battery_level = 4;
+        st[d].flags = 1;                               /* powered */
+        if (!memcmp(&st[d], &g_vdev[d].last, sizeof st[d])) continue;
+        Result rc = hiddbgSetHdlsState(g_vdev[d].h, &st[d]);
+        g_vdev[d].last = st[d];
+        fprintf(stderr, "[vpads] frame %u device %d buttons 0x%llx stick %d,%d/%d,%d rc=0x%x\n", frame, d,
+                (unsigned long long)st[d].buttons, st[d].analog_stick_l.x, st[d].analog_stick_l.y,
+                st[d].analog_stick_r.x, st[d].analog_stick_r.y, rc);
+    }
+    /* what the npads read: style, buttons, both sticks, on every change */
+    static struct { u32 st; u64 b; s32 v[4]; int c; } seen[NPADS];
+    for (int i = 0; i < NPADS; ++i) {
+        PadState *pad = &g_npad[i];
+        HidAnalogStickState l = padGetStickPos(pad, 0), r = padGetStickPos(pad, 1);
+        int c = padIsConnected(pad);
+        u32 sty = c ? padGetStyleSet(pad) : 0;
+        u64 b = c ? padGetButtons(pad) & ~(u64)0xff0000 : 0;   /* without the stick-as-button bits */
+        s32 v[4] = { l.x / 8192, l.y / 8192, r.x / 8192, r.y / 8192 };
+        if (seen[i].c == c && seen[i].st == sty && seen[i].b == b && !memcmp(seen[i].v, v, sizeof v)) continue;
+        seen[i].c = c; seen[i].st = sty; seen[i].b = b; memcpy(seen[i].v, v, sizeof v);
+        fprintf(stderr, "[npad] frame %u npad %d %s style 0x%x mode %d buttons 0x%llx sticks %d,%d/%d,%d\n",
+                frame, (int)NPAD_IDS[i], c ? "on" : "off", sty, (int)hidGetNpadJoyAssignment(NPAD_IDS[i]),
+                (unsigned long long)b, l.x, l.y, r.x, r.y);
+    }
+}
+
+static void vpads_exit(void) {
+    if (g_vpads <= 0) return;
+    for (int d = 0; d < VPADS; ++d) if (g_vdev[d].on) hiddbgDetachHdlsVirtualDevice(g_vdev[d].h);
+    hiddbgReleaseHdlsWorkBuffer(g_vsess);
+    hiddbgExit();
+    g_vpads = 0;
+}
+
+/* Pairs split during the game are joined back for whatever runs next. */
+static void pads_restore(void) {
+    for (int k = 0; k < g_nsplit; ++k) {
+        Result rc = hidMergeSingleJoyAsDualJoy(g_split[k].a, g_split[k].b);
+        isaac_native_stage("pads: rejoin npads %d+%d rc=0x%x", (int)g_split[k].a, (int)g_split[k].b, rc);
+    }
+    g_nsplit = 0;
+}
+
+/* A Joy-Con on its own, held sideways with SL and SR on top: its buttons as
+ * the buttons in the same place on a full controller (the right one is A, the
+ * bottom one B, the left one Y, the top one X), + or - as + (pause, join), SL
+ * as L (bomb), SR as R (active item) and the stick click as ZL (pill/card);
+ * dropping (ZR) has no button left. The console reports a single Joy-Con's
+ * buttons and stick as they sit on it, the horizontal hold notwithstanding
+ * (measured with hiddbg Joy-Con: A came as A, the stick's +x as +x), so both
+ * are turned here: the left one a quarter turn anticlockwise, the right one
+ * clockwise. */
+static u64 sideways(u64 b, u32 st) {
+    static const struct { u64 from, to; } LEFT[] = {
+        { HidNpadButton_Down, HidNpadButton_A }, { HidNpadButton_Left, HidNpadButton_B },
+        { HidNpadButton_Up, HidNpadButton_Y }, { HidNpadButton_Right, HidNpadButton_X },
+        { HidNpadButton_Minus, HidNpadButton_Plus }, { HidNpadButton_StickL, HidNpadButton_ZL },
+        { HidNpadButton_LeftSL, HidNpadButton_L }, { HidNpadButton_LeftSR, HidNpadButton_R },
+    }, RIGHT[] = {
+        { HidNpadButton_X, HidNpadButton_A }, { HidNpadButton_A, HidNpadButton_B },
+        { HidNpadButton_B, HidNpadButton_Y }, { HidNpadButton_Y, HidNpadButton_X },
+        { HidNpadButton_Plus, HidNpadButton_Plus }, { HidNpadButton_StickR, HidNpadButton_ZL },
+        { HidNpadButton_RightSL, HidNpadButton_L }, { HidNpadButton_RightSR, HidNpadButton_R },
+    };
+    int left = (st & HidNpadStyleTag_NpadJoyLeft) != 0;
+    const __typeof__(LEFT[0]) *m = left ? LEFT : RIGHT;
+    u64 o = 0;
+    for (int k = 0; k < 8; ++k) if (b & m[k].from) o |= m[k].to;
+    return o;
+}
+
+/* Player `slot`'s buttons and sticks, in the layout of a full controller.
+ * 1: a controller; 0: none (the slot stays plugged in, idle). */
+static int player_input(int slot, u64 *b, HidAnalogStickState *l, HidAnalogStickState *r) {
+    const struct player *pl = &g_player[slot];
+    *b = 0;
+    memset(l, 0, sizeof *l);
+    memset(r, 0, sizeof *r);
+    if (pl->npad < 0 || pl->lost) return 0;
+    PadState *pad = &g_npad[pl->npad];
+    u32 st = padGetStyleSet(pad);
+    u64 raw = padGetButtons(pad) & ~g_npad_latch[pl->npad];
+    if ((st & (HidNpadStyleTag_NpadJoyLeft | HidNpadStyleTag_NpadJoyRight)) &&
+        !(st & (HidNpadStyleTag_NpadJoyDual | HidNpadStyleTag_NpadHandheld | HidNpadStyleTag_NpadFullKey))) {
+        int left = (st & HidNpadStyleTag_NpadJoyLeft) != 0;
+        HidAnalogStickState p = padGetStickPos(pad, left ? 0 : 1);
+        *b = sideways(raw, st);
+        l->x = left ? -p.y : p.y;          /* left: up is the stick's right; right: its left */
+        l->y = left ? p.x : -p.x;
+    } else {
+        *b = raw;
+        *l = padGetStickPos(pad, 0);
+        *r = padGetStickPos(pad, 1);
+    }
+    return 1;
+}
+
 #ifndef ISAAC_NO_STEAM
 static int panel_pad(u64 b, int play, uint64_t now);
 #endif
 
+int isaac_native_script_pad(int slot, uint8_t *out);
+
 int isaac_native_pad_state(int slot, uint8_t *out) {
-    if (slot != 0 || !g_pad_ready || !padIsConnected(&g_pad)) return 0;
-    u64 b = padGetButtons(&g_pad);
+    if (isaac_native_script_pad(slot, out)) return 1;
+    if (slot < 0 || slot >= MAX_PLAYERS || !g_pad_ready) return 0;
+    u64 b;
+    HidAnalogStickState l, r;
+    struct player *pl = &g_player[slot];
+    if (!player_input(slot, &b, &l, &r)) {     /* idle: plugged in, nothing pressed */
+        ++pl->packet;
+        memset(out, 0, 16);
+        memcpy(out, &pl->packet, 4);
+        return 1;
+    }
     uint64_t now = now_ms();
     uint32_t tick = isaac_native_game_tick();
     int play = in_play(tick, now), mcm = isaac_native_mod_menu_open();
@@ -342,11 +782,11 @@ int isaac_native_pad_state(int slot, uint8_t *out) {
 #ifndef ISAAC_NO_STEAM
     /* The Steam Cloud panel has the pad while it is up: the game gets a
      * neutral one (and START once, to pause a run, when it opens). */
-    if (panel_pad(b, play, now)) {
+    if (slot == 0 && panel_pad(b, play, now)) {
         if (now < g_plus.start_until) w |= 0x0010;
-        ++g_packet;
+        ++pl->packet;
         memset(out, 0, 16);
-        memcpy(out + 0, &g_packet, 4);
+        memcpy(out + 0, &pl->packet, 4);
         memcpy(out + 4, &w, 2);
         return 1;
     }
@@ -360,15 +800,28 @@ int isaac_native_pad_state(int slot, uint8_t *out) {
     if (b & HidNpadButton_StickR) w |= 0x0080;
     if (b & HidNpadButton_L) w |= 0x0100;
     if (b & HidNpadButton_R) w |= 0x0200;
+    /* A player joining a run picks a character on a wheel while the run goes
+     * on: by position, A (right) would be Xbox B and leave the wheel. From
+     * their + until A or B (accept or back), their buttons go by label. */
+    if (pl->joining && now - pl->joining > 30000) pl->joining = 0;
+    int wheel = pl->joining != 0;
     for (int i = 0; i < 4; ++i) {
-        if (!(b & FACE[i].sw)) { g_face[i] = 0; continue; }
-        if (!g_face[i])
-            g_face[i] = mcm ? (g_a_accepts ? FACE[i].mcm_label : FACE[i].mcm_place)
-                      : play || !g_a_accepts ? FACE[i].play : FACE[i].menu;
-        w |= g_face[i];
+        if (!(b & FACE[i].sw)) { pl->face[i] = 0; continue; }
+        if (!pl->face[i]) {
+            pl->face[i] = mcm ? (g_a_accepts ? FACE[i].mcm_label : FACE[i].mcm_place)
+                        : (play && !wheel) || !g_a_accepts ? FACE[i].play : FACE[i].menu;
+            if (wheel && (FACE[i].sw & (HidNpadButton_A | HidNpadButton_B))) pl->joining = 0;
+        }
+        w |= pl->face[i];
     }
 
-    if (b & HidNpadButton_Plus) {
+    if (slot != 0) {
+        /* + pauses for everyone (and joins); holding it restarts only for player 1 */
+        int plus = (b & HidNpadButton_Plus) != 0;
+        if (plus && !pl->plus_down && play) pl->joining = now ? now : 1;
+        pl->plus_down = plus;
+        if (plus) w |= 0x0010;
+    } else if (b & HidNpadButton_Plus) {
         if (!g_plus.held) {
             g_plus.held = 1;
             g_plus.play = play;
@@ -388,17 +841,25 @@ int isaac_native_pad_state(int slot, uint8_t *out) {
         if (g_plus.play && !g_plus.restarted && now - g_plus.since < PLUS_TAP_MS)
             g_plus.start_until = now + 100;
     }
-    if (g_plus.r_down && (!g_plus.held || g_plus.restarted) && isaac_native_input_key("r", 0))
-        g_plus.r_down = 0;
-    if (now < g_plus.start_until) w |= 0x0010;
+    if (slot == 0) {
+        if (g_plus.r_down && (!g_plus.held || g_plus.restarted) && isaac_native_input_key("r", 0))
+            g_plus.r_down = 0;
+        if (now < g_plus.start_until) w |= 0x0010;
+    }
 
-    HidAnalogStickState l = padGetStickPos(&g_pad, 0), r = padGetStickPos(&g_pad, 1);
-    ++g_packet;
-    memcpy(out + 0, &g_packet, 4);
+    if (g_vpads > 0) {                  /* test runs: what the game is sent */
+        static uint16_t last[MAX_PLAYERS];
+        if (w != last[slot]) fprintf(stderr, "[xinput] slot %d buttons 0x%04x\n", slot, w);
+        last[slot] = w;
+    }
+    ++pl->packet;
+    memcpy(out + 0, &pl->packet, 4);
     memcpy(out + 4, &w, 2);
     out[6] = (b & HidNpadButton_ZL) ? 255 : 0;
     out[7] = (b & HidNpadButton_ZR) ? 255 : 0;
-    int16_t s[4] = { (int16_t)l.x, (int16_t)l.y, (int16_t)r.x, (int16_t)r.y };
+    s32 v[4] = { l.x, l.y, r.x, r.y };
+    int16_t s[4];
+    for (int k = 0; k < 4; ++k) s[k] = (int16_t)(v[k] > 32767 ? 32767 : v[k] < -32768 ? -32768 : v[k]);
     memcpy(out + 8, s, 8);
     return 1;
 }
@@ -1627,9 +2088,8 @@ int main(int argc, char **argv) {
         setvbuf(stdout, NULL, _IOLBF, 0);
     }
 
-    padConfigureInput(1, HidNpadStyleSet_NpadStandard);
-    padInitializeDefault(&g_pad);
-    g_pad_ready = 1;
+    pads_init();
+    if (getenv("ISAAC_VPADS")) vpads_init(getenv("ISAAC_VPADS"));
 
     if (automatic) receipt("begin", run_id, "RUNNING", "NOT_RUN", "NOT_RUN", "NOT_RUN", 0, 0);
     const char *status = "FAIL", *synthetic = "NOT_RUN", *graphics = "NOT_RUN", *audio = "NOT_RUN";
@@ -1671,7 +2131,7 @@ int main(int argc, char **argv) {
             }
             /* A bench shot lands before the window: the read-back would stall it. */
             snprintf(shots, sizeof shots, "%d", bench ? bench_from - 50 : frames > 1000 ? 1000 : frames / 2);
-            setenv("ISAAC_NATIVE_SHOTS", shots, 1);
+            setenv("ISAAC_NATIVE_SHOTS", shots, 0);    /* --env may name its own */
             snprintf(shot_dir, sizeof shot_dir, ROOT "/shots-%s", run_id);
             mkdir(shot_dir, 0777);
             setenv("ISAAC_NATIVE_SHOT_DIR", shot_dir, 1);
@@ -1750,6 +2210,8 @@ int main(int argc, char **argv) {
         close(nx_socket);
         socketExit();
     }
+    vpads_exit();
+    pads_restore();
     if (!automatic) appletUnlockExit();
     return !strcmp(status, "PASS") ? 0 : 1;
 }

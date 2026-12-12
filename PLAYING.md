@@ -104,6 +104,40 @@ The buttons drawn on screen are the Switch ones (`switch_glyphs=1`), using
 the Switch art that ships inside the PC game. The controls drawing on the
 first room's floor shows the in-run layout.
 
+### Local co-op (up to 4 players)
+
+Every controller connected to the console is its own player: the console
+in handheld mode, a Pro Controller, a pair of Joy-Con, or one Joy-Con held
+sideways. During a run, a new player presses + to join (the game's own
+co-op join), picks a character on the wheel that opens at the top of the
+screen and confirms with A (B cancels).
+
+Joy-Con taken off the console stay one controller, as on the HOME Menu. To
+play two people with one pair:
+
+1. Hold each Joy-Con sideways (SL and SR on top).
+2. Press SL and SR together on one of them: the pair splits into two
+   players.
+3. The new player presses + (left Joy-Con: −) to join the run.
+
+Holding L on a single left Joy-Con and R on a single right Joy-Con together
+for about half a second joins them back into one pair. Pairs split in the
+game are joined back when it closes.
+
+A Joy-Con held sideways:
+
+| Button | In a run | In menus |
+| --- | --- | --- |
+| the four face buttons | shoot by position | the right one accepts, the bottom one goes back |
+| stick | move | move |
+| + or − | pause, join | START |
+| SL | bomb (Xbox LB) | LB |
+| SR | active item (Xbox RB) | RB |
+| stick click | pill or card (Xbox LT) | LT |
+
+Dropping a trinket or pocket item (Xbox RT) has no button on a single
+Joy-Con. Holding + to restart the run works only for player 1.
+
 ## settings.ini
 
 `sdmc:/switch/isaac-recomp/settings.ini` is created with the defaults the

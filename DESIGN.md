@@ -474,6 +474,8 @@ passed.
 | `ISAAC_NATIVE_INSTANCE_LIST=<json>` | mount only the files of an `instance_index.json` (the Switch uses it) |
 | `ISAAC_MAX_FRAMES=N` | stop after N presented frames |
 | `ISAAC_INPUT=...` | scripted input, the upstream Node driver grammar: `frame:key[:frames]`, `frame:mouse:x:y`, `frame:click` |
+| `ISAAC_PADS=...` | scripted XInput pads for co-op tests: `frame:slot:button[:frames]`, slot 0..3, button `a b x y start back lb rb lt rt ls rs up down left right`, sticks `lup ldown lleft lright rup rdown rleft rright`, `on` presses nothing; a slot is plugged in from its first item, so give `0:<slot>:on` (the game sets up only the pads it finds at start) |
+| `ISAAC_VPADS=...` | Switch tests: virtual Joy-Con / Pro Controllers on hiddbg, `frame:dev:what[:frames]`, dev 0..3, what `left right pro unplug`, a button (`a b x y l r zl zr plus minus ls rs up down dleft dright sl sr`) or the stick (`sup sdown sleft sright`), `split` (what SL+SR does: hiddbg cannot press SL/SR); `@<file>` reads the items one per line, plus `shots=...`, since launch arguments are cut short; prints every npad change (`[npad]` lines) |
 | `ISAAC_NATIVE_TICK_EVERY=N` | log the game tick every N frames (default 300) |
 | `ISAAC_RENDER_GATE=0/1/4` | the in-between frame: always drawn / skipped when it would make the next tick late / always skipped (Switch play mode: `frame_skip` in `settings.ini`) |
 | `ISAAC_NATIVE_BENCH=<load>[:<stage>]` | benchmark: time the frames of `ISAAC_NATIVE_BENCH_FROM`..`_TO` (1500..2700) and print one `BENCH {...}` line; `ISAAC_NATIVE_BENCH_MOD=<dir>` seeds the bench mod |
@@ -489,6 +491,28 @@ passed.
 ## Measured results
 
 All dates are 2026-10-25.
+
+### Local co-op (2026-12-12)
+
+`native_switch.c` ("players") answers the game's four XInput slots, one
+controller each; see [PLAYING.md](PLAYING.md#local-co-op-up-to-4-players).
+The four slots are plugged in from the start: on PC a pad that appeared after
+boot logged `Gamepad Connected:` with nothing after it and its buttons never
+reached the game, while pads present at boot did.
+
+- PC (`gl`, `ISAAC_PADS`): pads in slots 1 and 2 joined a run with START + A,
+  moved and shot; LB dropped a bomb.
+- Switch Lite, no Joy-Con at hand: virtual Joy-Con through hiddbg
+  (`ISAAC_VPADS`), NRO `1f1910b6…`, run `8c6b08bd…` PASS with a fresh
+  `saves-autotest`: the pair split into two sideways Joy-Con, each joined
+  the running game (`SetControllerId 2`, `SetControllerId 3` in the log),
+  L+R joined them back. hiddbg cannot press SL/SR, so the split was asked
+  for directly (`split`); the SL+SR gesture and the sideways rotation are
+  unproven on real Joy-Con. A single Joy-Con's buttons and stick came as
+  they sit on it, unturned, which is why the host turns them.
+- In these autotests the console's screen captures were black, as with the
+  2026-12-01 NRO; the old `saves-autotest` resumed a run whose tick never
+  moved (renamed to `saves-autotest-old-20261212*`).
 
 ### PC
 

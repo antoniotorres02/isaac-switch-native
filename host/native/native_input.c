@@ -95,7 +95,101 @@ int isaac_native_input_key(const char *name, int down) {
     return 1;
 }
 
+/* ---- scripted pads (ISAAC_PADS) ---------------------------------------------
+ * XInput controllers that exist only in a timeline, for tests of local co-op
+ * without hardware: ISAAC_PADS="frame:slot:button[:hold],..." with slot 0..3
+ * and button one of a b x y start back lb rb lt rt ls rs up down left right,
+ * lup ldown lleft lright (left stick) or rup rdown rleft rright (right
+ * stick), held `hold` presented frames (default 2); `on` presses nothing.
+ * A slot is plugged in from its first item's frame. The platform layer asks
+ * isaac_native_script_pad before its own controllers. */
+typedef struct { int slot, from, to; uint16_t bits; uint8_t lt, rt; int8_t stick[4]; } pad_event;
+static pad_event *g_pads;
+static size_t g_npads;
+static int g_pad_from[4] = {-1, -1, -1, -1};
+static volatile int g_frame;
+
+static const struct { const char *name; uint16_t bits; uint8_t lt, rt; int8_t stick[4]; } PAD_NAMES[] = {
+    {"on", 0, 0, 0, {0}},
+    {"up", 0x0001, 0, 0, {0}}, {"down", 0x0002, 0, 0, {0}}, {"left", 0x0004, 0, 0, {0}},
+    {"right", 0x0008, 0, 0, {0}}, {"start", 0x0010, 0, 0, {0}}, {"back", 0x0020, 0, 0, {0}},
+    {"ls", 0x0040, 0, 0, {0}}, {"rs", 0x0080, 0, 0, {0}}, {"lb", 0x0100, 0, 0, {0}},
+    {"rb", 0x0200, 0, 0, {0}}, {"a", 0x1000, 0, 0, {0}}, {"b", 0x2000, 0, 0, {0}},
+    {"x", 0x4000, 0, 0, {0}}, {"y", 0x8000, 0, 0, {0}},
+    {"lt", 0, 255, 0, {0}}, {"rt", 0, 0, 255, {0}},
+    {"lup", 0, 0, 0, {0, 1, 0, 0}}, {"ldown", 0, 0, 0, {0, -1, 0, 0}},
+    {"lleft", 0, 0, 0, {-1, 0, 0, 0}}, {"lright", 0, 0, 0, {1, 0, 0, 0}},
+    {"rup", 0, 0, 0, {0, 0, 0, 1}}, {"rdown", 0, 0, 0, {0, 0, 0, -1}},
+    {"rleft", 0, 0, 0, {0, 0, -1, 0}}, {"rright", 0, 0, 0, {0, 0, 1, 0}},
+};
+
+static void pads_init(const char *spec) {
+    char *copy = strdup(spec), *save = NULL;
+    for (char *item = strtok_r(copy, ",", &save); item; item = strtok_r(NULL, ",", &save)) {
+        char *f[4] = {0}, *s2 = NULL;
+        int n = 0;
+        for (char *p = strtok_r(item, ":", &s2); p && n < 4; p = strtok_r(NULL, ":", &s2)) f[n++] = p;
+        int slot = n >= 3 ? atoi(f[1]) : -1;
+        size_t k = 0;
+        while (n >= 3 && k < sizeof PAD_NAMES / sizeof PAD_NAMES[0] && strcasecmp(PAD_NAMES[k].name, f[2])) ++k;
+        if (slot < 0 || slot > 3 || k == sizeof PAD_NAMES / sizeof PAD_NAMES[0]) {
+            fprintf(stderr, "[native] ISAAC_PADS: bad item '%s'\n", item);
+            continue;
+        }
+        int frame = atoi(f[0]), hold = f[3] ? atoi(f[3]) : 2;
+        if (hold < 1) hold = 1;
+        pad_event *t = realloc(g_pads, (g_npads + 1) * sizeof *g_pads);
+        if (!t) break;
+        g_pads = t;
+        pad_event *e = &g_pads[g_npads++];
+        e->slot = slot;
+        e->from = frame;
+        e->to = frame + hold;
+        e->bits = PAD_NAMES[k].bits;
+        e->lt = PAD_NAMES[k].lt;
+        e->rt = PAD_NAMES[k].rt;
+        memcpy(e->stick, PAD_NAMES[k].stick, 4);
+        if (g_pad_from[slot] < 0 || frame < g_pad_from[slot]) g_pad_from[slot] = frame;
+    }
+    free(copy);
+}
+
+/* XINPUT_STATE for a scripted slot at this frame: 1 when the slot is plugged
+ * in (out written), 0 when the script has nothing there. */
+int isaac_native_script_pad(int slot, uint8_t *out) {
+    if (slot < 0 || slot > 3 || g_pad_from[slot] < 0 || g_frame < g_pad_from[slot]) return 0;
+    static uint32_t packet[4];
+    uint16_t bits = 0;
+    uint8_t lt = 0, rt = 0;
+    int stick[4] = {0};
+    for (size_t i = 0; i < g_npads; ++i) {
+        const pad_event *e = &g_pads[i];
+        if (e->slot != slot || g_frame < e->from || g_frame >= e->to) continue;
+        bits |= e->bits;
+        if (e->lt) lt = e->lt;
+        if (e->rt) rt = e->rt;
+        for (int a = 0; a < 4; ++a) if (e->stick[a]) stick[a] = e->stick[a];
+    }
+    static uint16_t last_bits[4] = {0xffff, 0xffff, 0xffff, 0xffff};
+    if (bits != last_bits[slot]) {
+        fprintf(stderr, "[native] ISAAC_PADS: frame %d slot %d buttons 0x%04x\n", g_frame, slot, bits);
+        last_bits[slot] = bits;
+    }
+    memset(out, 0, 16);
+    ++packet[slot];
+    memcpy(out, &packet[slot], 4);
+    memcpy(out + 4, &bits, 2);
+    out[6] = lt;
+    out[7] = rt;
+    for (int a = 0; a < 4; ++a) {
+        int16_t v = (int16_t)(stick[a] * 32767);
+        memcpy(out + 8 + 2 * a, &v, 2);
+    }
+    return 1;
+}
+
 static int poll(int frame, int32_t *out) {
+    g_frame = frame;
     sample_tick(frame);
     uint32_t t = isaac_native_game_tick();
     if (t > g_tick_max) g_tick_max = t;
@@ -131,6 +225,8 @@ int isaac_native_input_init(void) {
     const char *spec = getenv("ISAAC_INPUT"), *every = getenv("ISAAC_NATIVE_TICK_EVERY");
     if (every && atoi(every) > 0) g_tick_every = atoi(every);
     isaac_input_set_poll_hook(poll);
+    const char *pads = getenv("ISAAC_PADS");
+    if (pads && *pads) pads_init(pads);
     if (!spec || !*spec) return 0;
     char *copy = strdup(spec), *save = NULL;
     for (char *item = strtok_r(copy, ",", &save); item; item = strtok_r(NULL, ",", &save)) {
