@@ -353,8 +353,14 @@ def main() -> int:
 
     def add(srcf: Path, flags, prefix: str):
         obj = obj_dir / (prefix + srcf.stem + ".o")
+        # Docker/archives can preserve an older mtime across source revisions.
+        native_id = fingerprint([srcf]) if prefix == "native_" else ""
+        if switch and srcf.name == "native_switch.c":
+            flags = flags + ['-DISAAC_PAD_BUILD="' + native_id + '"']
         cmd = [args.cc, "-c"] + flags + [str(srcf), "-o", str(obj)]
         cmd_key = cmd + ["#" + (lift_hdrs if prefix == "lift_" else host_hdrs)]
+        if native_id:
+            cmd_key.append("#" + native_id)
         fresh, stamp, key = obj_is_fresh(srcf, obj, cmd_key, obj_dir)
         if not fresh:
             jobs.append((srcf, obj, cmd))

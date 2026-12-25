@@ -329,6 +329,19 @@ def duration(seconds: float) -> str:
     return "%d min %02d s" % (seconds // 60, seconds % 60) if seconds >= 60 else "%.0f s" % seconds
 
 
+def native_fingerprint(root: Path) -> str:
+    """Track host edits independently of the expensive upstream lift."""
+    digest = hashlib.sha256()
+    for pattern in ("build_native.py", "native/**/*", "patches/*.patch", "installer/**/*",
+                    "bench/isaac-bench/**/*", "icons/game.jpg"):
+        for path in sorted(root.glob(pattern)):
+            if not path.is_file() or "__pycache__" in path.parts:
+                continue
+            digest.update(path.relative_to(root).as_posix().encode() + b"\0")
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()[:16]
+
+
 def build_stages(args, up: Path, out: Path) -> list[Stage]:
     art = getattr(args, "launcher_art", None)   # launcher_art.py's output, when there is Steam art
     lift = up / "output" / "recomp" / "lift"
@@ -560,6 +573,7 @@ def main(argv=None) -> int:
 
     up, out = args.work / "upstream", args.work / "out"
     options = "steam" if args.steam else "no-steam"
+    options += " native-" + native_fingerprint(HERE)
     # The launch screen's banner and logo, from the player's own Steam library art.
     art, art_note = None, ""
     if args.steam_art:
