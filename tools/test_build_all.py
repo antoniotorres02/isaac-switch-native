@@ -191,6 +191,27 @@ def test_resume(tmp: Path) -> None:
     assert go(exe="h2", options="steam") == ["d"]
 
 
+def test_native_resume(tmp: Path) -> None:
+    root = tmp / "host"
+    (root / "native").mkdir(parents=True)
+    src = root / "native/native_switch.c"
+    src.write_text("one")
+    def run():
+        ran = []
+        stages = [build_all.Stage(name, name, lambda r, n=name: ran.append(n),
+                                  depends_on_options=name != "lift")
+                  for name in ("lift", "nro", "nsp", "sdcard")]
+        opts = "steam native-" + build_all.native_fingerprint(root)
+        build_all.Runner(tmp / "work", "same", opts, out=io.StringIO()).execute(stages)
+        return ran
+    assert run() == ["lift", "nro", "nsp", "sdcard"]
+    assert run() == []
+    src.write_text("two")
+    os.utime(src, (1, 1))
+    assert run() == ["nro", "nsp", "sdcard"]
+    assert run() == []
+
+
 def test_produces(tmp: Path) -> None:
     work = tmp / "work"
     made = tmp / "made.bin"
@@ -375,7 +396,7 @@ def test_main_json_problems(tmp: Path) -> None:
 
 def main() -> int:
     for test in (test_exe, test_shipped_versions, test_functions_data, test_game, test_work, test_resume, test_produces, test_unexpected_error, test_sigterm, test_sh, test_sd_card, test_main_refuses_quickly,
-                 test_json_events, test_json_log_lines, test_export, test_main_json_problems):
+                 test_native_resume, test_json_events, test_json_log_lines, test_export, test_main_json_problems):
         with tempfile.TemporaryDirectory() as d:
             test(Path(d))
         print("%-32s PASS" % test.__name__)

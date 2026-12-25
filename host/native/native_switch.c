@@ -175,6 +175,7 @@ static int g_sync_prompt = 1;     /* ask on a conflict instead of newest-wins */
 static int g_auto_upload = 1;     /* upload the saves when the game closes    */
 #endif
 static int g_launcher = 1;        /* the launch screen, with its Play button  */
+static int g_pad_debug, g_pad_setup;
 static int g_check_files = 1;     /* no Play while the game's files are incomplete */
 static int g_zoom = 100;          /* full screen's zoom, 0..100 (patch 0008)  */
 static int g_zoom_new;            /* settings.ini had no zoom line: first start with it */
@@ -235,7 +236,11 @@ static const char SETTINGS_DEFAULT[] =
     "# Before the game, a screen with the file check and a Play button.\n"
     "# 0: start the game straight away.\n"
 #endif
-    "launcher=1\n";
+    "launcher=1\n"
+    "# Log controller changes and join buttons for one short test.\n"
+    "pad_debug=0\n"
+    "# Open system controller setup before Play (external pads only).\n"
+    "pad_setup=0\n";
 
 static const char SETTINGS_ZOOM[] =
     "\n"
@@ -271,6 +276,8 @@ static void load_settings(void) {
 #endif
         else if (!strcmp(k, "check_game_files")) g_check_files = atoi(v) != 0;
         else if (!strcmp(k, "launcher")) g_launcher = atoi(v) != 0;
+        else if (!strcmp(k, "pad_debug")) g_pad_debug = atoi(v) != 0;
+        else if (!strcmp(k, "pad_setup")) g_pad_setup = atoi(v) != 0;
         else if (!strcmp(k, "zoom")) { g_zoom = atoi(v); has_zoom = 1; }
     }
     fclose(f);
@@ -366,6 +373,7 @@ static struct player {
     uint32_t packet;
     uint64_t joining;               /* + pressed in a run: the join wheel, until A or B */
     int plus_down;
+    uint16_t logged_join;
 } g_player[MAX_PLAYERS] = { {.npad = -1}, {.npad = -1}, {.npad = -1}, {.npad = -1} };
 static struct { HidNpadIdType a, b; } g_split[MAX_PLAYERS];
 static int g_nsplit;
@@ -389,13 +397,82 @@ static const char *style_name(u32 st) {
     return "controller";
 }
 
+#ifndef ISAAC_PAD_BUILD
+#define ISAAC_PAD_BUILD "manual"
+#endif
+
+/* Observe the same per-ID state in the launcher and in play. Never assign
+ * players or run SL+SR gestures while the launcher owns the input. */
+static void pad_trace(const char *phase, int i, int force) {
+    static u32 last_style[NPADS], last_attr[NPADS], last_raw[NPADS];
+    static u64 last_buttons[NPADS];
+    static unsigned changes;
+    if (!g_pad_debug || changes >= 160) return;
+    PadState *pad = &g_npad[i];
+    u32 raw = hidGetNpadStyleSet(NPAD_IDS[i]);
+    u32 st = padGetStyleSet(pad), attr = padGetAttributes(pad);
+    u64 b = padGetButtons(pad) & (HidNpadButton_Plus | HidNpadButton_Minus |
+        HidNpadButton_A | HidNpadButton_B | HidNpadButton_X | HidNpadButton_Y |
+        HidNpadButton_LeftSL | HidNpadButton_LeftSR | HidNpadButton_RightSL | HidNpadButton_RightSR);
+    if (!force && raw == last_raw[i] && st == last_style[i] && attr == last_attr[i] && b == last_buttons[i]) return;
+    last_raw[i] = raw;
+    last_style[i] = st;
+    last_attr[i] = attr;
+    last_buttons[i] = b;
+    isaac_native_stage("pads: %llu %s id=%d rawStyle=%x style=%x attr=%x connected=%d buttons=%llx focus=%d",
+        (unsigned long long)now_ms(), phase, (int)NPAD_IDS[i], raw, st, attr, (int)padIsConnected(pad),
+        (unsigned long long)b, (int)appletGetFocusState());
+    if (++changes == 160) isaac_native_stage("pads: HID trace limit reached");
+}
+
+static void pads_snapshot(const char *phase, int force) {
+    if (!g_pad_debug) return;
+    for (int i = 0; i < NPADS; ++i) {
+        padUpdate(&g_npad[i]);
+        pad_trace(phase, i, force);
+    }
+}
+
 static void pads_init(void) {
+    isaac_native_stage("pads: coop-probe-1 build=%s slots=%d type=%d mode=%d debug=%d setup=%d",
+        ISAAC_PAD_BUILD, MAX_PLAYERS, (int)appletGetAppletType(), (int)appletGetOperationMode(),
+        g_pad_debug, g_pad_setup);
+    /* A pre-activation zero is inconclusive. Only compare with later samples. */
+    if (g_pad_debug && hidGetSharedmemAddr()) {
+        u32 raw[NPADS];
+        for (int i = 0; i < NPADS; ++i) raw[i] = hidGetNpadStyleSet(NPAD_IDS[i]);
+        isaac_native_stage("pads: before_config rawStyle HH,No1..4=%x,%x,%x,%x,%x",
+            raw[0], raw[1], raw[2], raw[3], raw[4]);
+    }
     padConfigureInput(MAX_PLAYERS, HidNpadStyleSet_NpadStandard);
-    /* a single Joy-Con is held sideways: the console turns its stick */
-    hidSetNpadJoyHoldType(HidNpadJoyHoldType_Horizontal);
     padInitializeDefault(&g_pad);
     for (int i = 0; i < NPADS; ++i) padInitialize(&g_npad[i], NPAD_IDS[i]);
+    pads_snapshot("configured", 1);
+    Result rc = hidSetNpadJoyHoldType(HidNpadJoyHoldType_Horizontal);
+    u32 styles = 0;
+    Result sr = hidGetSupportedNpadStyleSet(&styles);
+    isaac_native_stage("pads: hold_rc=%x styles_rc=%x styles=%x", rc, sr, styles);
+    pads_snapshot("hold", 1);
     g_pad_ready = 1;
+}
+
+/* Explicit opt-in before the launcher's framebuffer and workers. Multiplayer
+ * ControllerSupport excludes handheld mode. Cancel/failure is non-fatal. */
+static void pads_setup_external(void) {
+    HidLaControllerSupportArg arg;
+    HidLaControllerSupportResultInfo info = {0};
+    hidLaCreateControllerSupportArg(&arg);
+    arg.hdr.player_count_min = 1;
+    arg.hdr.player_count_max = MAX_PLAYERS;
+    arg.hdr.enable_take_over_connection = 1;
+    arg.hdr.enable_permit_joy_dual = 1;
+    arg.hdr.enable_single_mode = 0;
+    pads_snapshot("before_setup", 1);
+    Result rc = hidLaShowControllerSupport(&info, &arg);
+    isaac_native_stage("pads: setup rc=%x count=%d", rc, R_SUCCEEDED(rc) ? (int)info.player_count : -1);
+    pads_snapshot("after_setup", 1);
+    /* A used to confirm the applet must not also select Play. */
+    padUpdate(&g_pad);
 }
 
 /* SL+SR on a Joy-Con of a pair: the pair becomes two players. The one that
@@ -465,20 +542,35 @@ static void gesture_merge(uint64_t now) {
 
 static void players_update(void) {
     uint64_t now = now_ms();
+    static int first = 1;
     for (int i = 0; i < NPADS; ++i) {
         padUpdate(&g_npad[i]);
+        pad_trace("game", i, first);
         g_npad_latch[i] &= padGetButtons(&g_npad[i]);
     }
+    first = 0;
     int taken[NPADS] = {0};
     for (int p = 0; p < MAX_PLAYERS; ++p) {
         struct player *pl = &g_player[p];
         if (pl->npad < 0) continue;
         if (padIsConnected(&g_npad[pl->npad])) {
-            if (pl->lost) isaac_native_stage("pads: player %d back on npad %d", p + 1, (int)NPAD_IDS[pl->npad]);
+            if (pl->lost) {
+                g_npad_latch[pl->npad] = padGetButtons(&g_npad[pl->npad]);
+                isaac_native_stage("pads: player %d back on npad %d", p + 1, (int)NPAD_IDS[pl->npad]);
+            }
             pl->lost = 0;
             taken[pl->npad] = 1;
         } else if (!pl->lost) {
             pl->lost = now ? now : 1;
+            pl->joining = 0;
+            pl->plus_down = 0;
+            pl->logged_join = 0;
+            memset(pl->face, 0, sizeof pl->face);
+            if (p == 0) {
+                int release = g_plus.r_down;
+                memset(&g_plus, 0, sizeof g_plus);
+                g_plus.r_down = release;
+            }
             isaac_native_stage("pads: player %d lost npad %d", p + 1, (int)NPAD_IDS[pl->npad]);
             fprintf(stderr, "[pads] player %d lost npad %d\n", p + 1, (int)NPAD_IDS[pl->npad]);
         }
@@ -499,6 +591,7 @@ static void players_update(void) {
         isaac_native_stage("pads: player %d is npad %d, %s", slot + 1, (int)NPAD_IDS[i], style_name(st));
         fprintf(stderr, "[pads] player %d = npad %d (%s)\n", slot + 1, (int)NPAD_IDS[i], style_name(st));
     }
+    if (g_player[0].lost && g_plus.r_down && isaac_native_input_key("r", 0)) g_plus.r_down = 0;
     if (now < g_gesture_quiet) return;
     for (int i = 1; i < NPADS; ++i) {
         if (!padIsConnected(&g_npad[i])) continue;
@@ -768,6 +861,13 @@ int isaac_native_pad_state(int slot, uint8_t *out) {
     u64 b;
     HidAnalogStickState l, r;
     struct player *pl = &g_player[slot];
+    if (g_pad_debug) {
+        static unsigned polled;
+        if (!(polled & (1u << slot))) {
+            isaac_native_stage("pads: first XInput poll slot=%d", slot);
+            polled |= 1u << slot;
+        }
+    }
     if (!player_input(slot, &b, &l, &r)) {     /* idle: plugged in, nothing pressed */
         ++pl->packet;
         memset(out, 0, 16);
@@ -847,6 +947,16 @@ int isaac_native_pad_state(int slot, uint8_t *out) {
         if (now < g_plus.start_until) w |= 0x0010;
     }
 
+    if (g_pad_debug && slot != 0) {
+        static unsigned events;
+        uint16_t join = w & 0x3010;
+        if (events < 64 && join != pl->logged_join) {
+            isaac_native_stage("pads: %llu xinput slot=%d id=%d w=%04x play=%d wheel=%d",
+                (unsigned long long)now, slot, (int)NPAD_IDS[pl->npad], (unsigned)w, play, wheel);
+            if (++events == 64) isaac_native_stage("pads: XInput trace limit reached");
+        }
+        pl->logged_join = join;
+    }
     if (g_vpads > 0) {                  /* test runs: what the game is sent */
         static uint16_t last[MAX_PLAYERS];
         if (w != last[slot]) fprintf(stderr, "[xinput] slot %d buttons 0x%04x\n", slot, w);
@@ -1723,6 +1833,7 @@ static int launcher_run(void) {
     while (last_frames < 3) {
         if (choice < 0 && !appletMainLoop()) choice = 0;
         padUpdate(&g_pad);
+        pads_snapshot("launcher", 0);
         u64 down = choice < 0 ? padGetButtonsDown(&g_pad) : 0;
         if (down & HidNpadButton_Plus) {
             choice = 0;
@@ -1764,6 +1875,7 @@ static int launcher_run(void) {
     while (last_frames < 3) {
         if (choice < 0 && !appletMainLoop()) choice = 0;
         padUpdate(&g_pad);
+        pads_snapshot("launcher", 0);
         u64 down = choice < 0 ? padGetButtonsDown(&g_pad) : 0;
         pthread_mutex_lock(&g_ln_lock);
         int idle = !g_ln_busy && !g_ln.conflict && g_ln.signin == ISAAC_SIGNIN_NONE &&
@@ -2163,6 +2275,7 @@ int main(int argc, char **argv) {
         if (mods) setenv("ISAAC_NATIVE_MODS", "1", 1);
         int play = 1;
         if (!automatic) {
+            if (g_pad_setup) pads_setup_external();
             check_game_files();
             /* the screen syncs and waits for Play; without it, sync and go */
             int shown = g_launcher ? launcher_run() : -1;
@@ -2173,6 +2286,7 @@ int main(int argc, char **argv) {
             status = "EXIT";
         } else {
             stage("running the game");
+            pads_snapshot("before_game", 1);
             int rc = run_game();
             if (g_exit_tick) stage("game closed %u ms after HOME -> Close", since_exit_request());
             if (!automatic) steam_sync_run(1);
