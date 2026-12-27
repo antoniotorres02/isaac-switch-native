@@ -141,9 +141,8 @@ static int in_play(uint32_t tick, uint64_t now) {
 /* Face buttons. In play they keep their place, since they shoot in four
  * directions (bottom shoots down like Xbox A); in the menus they go by label,
  * so A accepts and B goes back as on the console. A held button keeps the
- * meaning it had when pressed, so pausing mid-press does not turn it into
- * another action; one still held when play (re)starts takes its play meaning,
- * in case it was pressed while the tick stood still.
+ * meaning it had when pressed, so pausing or resuming mid-press does not turn
+ * it into another action.
  *
  * Mod Config Menu selects with the game's button 4 and goes back with 5,
  * which it calls A and B. The game numbers an Xbox pad X 4, B 5, Y 6, A 7
@@ -814,8 +813,6 @@ int isaac_native_pad_state(int slot, uint8_t *out) {
             pl->face[i] = mcm ? (g_a_accepts ? FACE[i].mcm_label : FACE[i].mcm_place)
                         : (play && !wheel) || !g_a_accepts ? FACE[i].play : FACE[i].menu;
             if (wheel && (FACE[i].sw & (HidNpadButton_A | HidNpadButton_B))) pl->joining = 0;
-        } else if (play && !wheel && pl->face[i] == FACE[i].menu) {
-            pl->face[i] = FACE[i].play;
         }
         w |= pl->face[i];
     }
