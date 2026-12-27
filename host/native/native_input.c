@@ -218,6 +218,15 @@ uint32_t isaac_native_game_tick(void) {
     return tick;
 }
 
+/* Whether a room transition is running: RoomTransition is at Game+0x1b83c and
+ * its first word is its state, 0 when idle. */
+int isaac_native_room_changing(void) {
+    uint32_t game, state = 0;
+    memcpy(&game, recomp_mem_base + 0x00c9a5f8u, 4);
+    if (game && game < ISAAC_GUEST_LIMIT_VA - 0x1b840u) memcpy(&state, recomp_mem_base + game + 0x1b83cu, 4);
+    return state != 0;
+}
+
 unsigned isaac_native_input_delivered(void) { return g_delivered; }
 size_t isaac_native_input_pending(void) { return g_count - g_next; }
 
