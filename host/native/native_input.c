@@ -218,6 +218,19 @@ uint32_t isaac_native_game_tick(void) {
     return tick;
 }
 
+/* Whether a menu is up over the run: the pause menu is at Game+0x23a7c and
+ * the death screen at Game+0x1d520. The first word of each is its state, 0
+ * when closed; the game's own IsPaused reads both. */
+int isaac_native_menu_open(void) {
+    uint32_t game, pause = 0, death = 0;
+    memcpy(&game, recomp_mem_base + 0x00c9a5f8u, 4);
+    if (game && game < ISAAC_GUEST_LIMIT_VA - 0x23a80u) {
+        memcpy(&pause, recomp_mem_base + game + 0x23a7cu, 4);
+        memcpy(&death, recomp_mem_base + game + 0x1d520u, 4);
+    }
+    return pause || death;
+}
+
 unsigned isaac_native_input_delivered(void) { return g_delivered; }
 size_t isaac_native_input_pending(void) { return g_count - g_next; }
 

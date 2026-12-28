@@ -121,19 +121,18 @@ static unsigned since_exit_request(void) {
     return g_exit_tick ? (unsigned)(armTicksToNs(armGetSystemTick() - g_exit_tick) / 1000000u) : 0;
 }
 
-/* Menus or play: the game's tick only advances in an unpaused run (measured:
- * it holds still while paused and reads 0 in the menus). Mod Config Menu
- * draws over a running game, so it is asked for separately
+/* Menus or play: the game's tick reads 0 in the main menus (measured), and
+ * during a run the game's pause menu and death screen say when they are up.
+ * The tick standing still is not enough: it does so in room changes too.
+ * Mod Config Menu draws over a running game, so it is asked for separately
  * (native_lua_state.c). */
 uint32_t isaac_native_game_tick(void);
+int isaac_native_menu_open(void);
 int isaac_native_input_key(const char *name, int down);
 int isaac_native_mod_menu_open(void);
 static uint64_t now_ms(void) { return armTicksToNs(armGetSystemTick()) / 1000000u; }
-static int in_play(uint32_t tick, uint64_t now) {
-    static uint32_t last;
-    static uint64_t moved;
-    if (tick != last) { last = tick; moved = now; }
-    return tick && now - moved < 250;
+static int in_play(uint32_t tick) {
+    return tick && !isaac_native_menu_open();
 }
 
 /* Face buttons. In play they keep their place, since they shoot in four
@@ -776,7 +775,7 @@ int isaac_native_pad_state(int slot, uint8_t *out) {
     }
     uint64_t now = now_ms();
     uint32_t tick = isaac_native_game_tick();
-    int play = in_play(tick, now), mcm = isaac_native_mod_menu_open();
+    int play = in_play(tick), mcm = isaac_native_mod_menu_open();
     if (mcm) play = 0;
     uint16_t w = 0;
 #ifndef ISAAC_NO_STEAM
